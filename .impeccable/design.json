@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T00:00:00Z",
+  "title": "Design System: J-MaVe Booking",
+  "extensions": {
+    "colorMeta": {
+      "logo-yellow": { "role": "primary", "displayName": "Logo Yellow", "canonical": "oklch(0.865 0.176 92)", "tonalRamp": ["oklch(0.3 0.06 92)", "oklch(0.42 0.09 92)", "oklch(0.55 0.12 90)", "oklch(0.68 0.15 91)", "oklch(0.78 0.17 92)", "oklch(0.865 0.176 92)", "oklch(0.92 0.11 94)", "oklch(0.965 0.06 95)"] },
+      "logo-yellow-soft": { "role": "primary", "displayName": "Logo Yellow Soft", "canonical": "oklch(0.965 0.06 95)" },
+      "ink": { "role": "secondary", "displayName": "Ink", "canonical": "oklch(0.17 0 0)", "tonalRamp": ["oklch(0.11 0 0)", "oklch(0.17 0 0)", "oklch(0.25 0 0)", "oklch(0.4 0 0)", "oklch(0.55 0 0)", "oklch(0.72 0 0)", "oklch(0.88 0 0)", "oklch(0.96 0 0)"] },
+      "sheet-white": { "role": "neutral", "displayName": "Sheet White", "canonical": "oklch(1 0 0)" },
+      "cool-ground": { "role": "neutral", "displayName": "Cool Ground", "canonical": "oklch(0.948 0.004 250)" },
+      "muted-field": { "role": "neutral", "displayName": "Muted Field", "canonical": "oklch(0.955 0.002 95)" },
+      "muted-text": { "role": "neutral", "displayName": "Muted Text", "canonical": "oklch(0.45 0.005 95)" },
+      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "oklch(0.885 0.003 95)" },
+      "input-edge": { "role": "neutral", "displayName": "Input Edge", "canonical": "oklch(0.62 0.005 95)" },
+      "negative-red": { "role": "tertiary", "displayName": "Negative Red", "canonical": "oklch(0.5 0.19 27)", "tonalRamp": ["oklch(0.28 0.06 25)", "oklch(0.38 0.12 26)", "oklch(0.5 0.19 27)", "oklch(0.6 0.18 26)", "oklch(0.72 0.16 25)", "oklch(0.84 0.08 25)", "oklch(0.92 0.04 25)", "oklch(0.96 0.025 25)"] },
+      "negative-soft": { "role": "tertiary", "displayName": "Negative Soft", "canonical": "oklch(0.96 0.025 25)" },
+      "positive-green": { "role": "tertiary", "displayName": "Positive Green", "canonical": "oklch(0.48 0.12 150)" },
+      "positive-soft": { "role": "tertiary", "displayName": "Positive Soft", "canonical": "oklch(0.955 0.04 150)" },
+      "warning-amber": { "role": "tertiary", "displayName": "Warning Amber", "canonical": "oklch(0.5 0.12 65)" },
+      "warning-soft": { "role": "tertiary", "displayName": "Warning Soft", "canonical": "oklch(0.96 0.05 85)" },
+      "rail-hover": { "role": "neutral", "displayName": "Rail Hover", "canonical": "oklch(0.25 0 0)" },
+      "rail-muted": { "role": "neutral", "displayName": "Rail Muted", "canonical": "oklch(0.72 0 0)" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Condensed heavy Archivo: the payable figure on yellow; desktop page titles." },
+      "headline": { "displayName": "Headline", "purpose": "Phone page titles, brand name, quotation number (24px), service band." },
+      "title": { "displayName": "Title", "purpose": "Card titles and label tier of major totals." },
+      "body": { "displayName": "Body", "purpose": "Charge lines, table cells, form text; tabular figures." },
+      "label": { "displayName": "Label", "purpose": "Uppercase field labels, column heads, ledger stat labels." },
+      "code": { "displayName": "Code", "purpose": "Record numbers (QTN, JMV), plates and references." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "press-nudge", "value": "translateY(1px)", "purpose": "Button active state; the only motion on primitives besides colour transitions." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px", "purpose": "Price sheet becomes a sticky right column; phone total bar hides." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ink action in light theme (yellow in dark).",
+      "html": "<button class=\"ds-btn-primary\">Issue quotation</button>",
+      "css": ".ds-btn-primary { font-family: Archivo, system-ui, sans-serif; height: 36px; padding: 0 12px; background: oklch(0.17 0 0); color: oklch(0.99 0 0); border: 1px solid transparent; border-radius: 0; font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity .15s; } .ds-btn-primary:hover { opacity: .85; } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px oklch(0.17 0 0); } .ds-btn-primary:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Brand Button",
+      "kind": "button",
+      "refersTo": "button-brand",
+      "description": "Yellow field action with ink text.",
+      "html": "<button class=\"ds-btn-brand\">New quotation</button>",
+      "css": ".ds-btn-brand { font-family: Archivo, system-ui, sans-serif; height: 36px; padding: 0 12px; background: oklch(0.865 0.176 92); color: oklch(0.17 0 0); border: 1px solid transparent; border-radius: 0; font-size: 14px; font-weight: 600; cursor: pointer; } .ds-btn-brand:hover { background: color-mix(in oklch, oklch(0.865 0.176 92), black 8%); } .ds-btn-brand:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px oklch(0.17 0 0); } .ds-btn-brand:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action on white.",
+      "html": "<button class=\"ds-btn-outline\">Add charge</button>",
+      "css": ".ds-btn-outline { font-family: Archivo, system-ui, sans-serif; height: 36px; padding: 0 12px; background: #fff; color: oklch(0.17 0 0); border: 1px solid oklch(0.62 0.005 95); border-radius: 0; font-size: 14px; font-weight: 600; cursor: pointer; } .ds-btn-outline:hover { background: oklch(0.955 0.002 95); } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px oklch(0.17 0 0); }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Square white field with a 3:1 edge.",
+      "html": "<input class=\"ds-input\" placeholder=\"Client name\" />",
+      "css": ".ds-input { font-family: Archivo, system-ui, sans-serif; height: 40px; width: 240px; padding: 4px 12px; background: #fff; color: oklch(0.17 0 0); border: 1px solid oklch(0.62 0.005 95); border-radius: 0; font-size: 14px; font-weight: 500; outline: none; } .ds-input::placeholder { color: oklch(0.45 0.005 95); } .ds-input:focus-visible { border-color: oklch(0.17 0 0); box-shadow: 0 0 0 1px oklch(0.17 0 0); }"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Ink rail; active item is a yellow field.",
+      "html": "<nav class=\"ds-rail\"><p class=\"ds-rail-label\">Sales</p><a class=\"ds-rail-item\" href=\"#\">Dashboard</a><a class=\"ds-rail-item ds-active\" href=\"#\">Quotations</a><a class=\"ds-rail-item\" href=\"#\">Bookings</a></nav>",
+      "css": ".ds-rail { font-family: Archivo, system-ui, sans-serif; width: 200px; background: oklch(0.17 0 0); padding: 8px; display: flex; flex-direction: column; } .ds-rail-label { margin: 4px 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: oklch(0.72 0 0); } .ds-rail-item { height: 32px; display: flex; align-items: center; padding: 0 8px; font-size: 14px; color: oklch(0.93 0 0); text-decoration: none; } .ds-rail-item:hover { background: oklch(0.25 0 0); color: #fff; } .ds-rail-item:focus-visible { outline: 2px solid oklch(0.865 0.176 92); outline-offset: -2px; } .ds-rail-item.ds-active { background: oklch(0.865 0.176 92); color: oklch(0.17 0 0); font-weight: 600; }"
+    },
+    {
+      "name": "Service Tag and Status Badges",
+      "kind": "chip",
+      "refersTo": "badge-status",
+      "description": "Self-Drive yellow, With Driver ink; status word always carries meaning.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-tag ds-sd\">Self-Drive</span><span class=\"ds-tag ds-wd\">With Driver</span><span class=\"ds-badge ds-issued\">Issued</span><span class=\"ds-badge ds-accepted\">Accepted</span><span class=\"ds-badge ds-draft\">Draft</span></div>",
+      "css": ".ds-chips { display: flex; gap: 8px; font-family: Archivo, system-ui, sans-serif; } .ds-tag { height: 20px; display: inline-flex; align-items: center; padding: 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; } .ds-sd { background: oklch(0.865 0.176 92); color: oklch(0.17 0 0); } .ds-wd { background: oklch(0.17 0 0); color: oklch(0.99 0 0); } .ds-badge { height: 20px; display: inline-flex; align-items: center; padding: 2px 6px; font-size: 12px; font-weight: 600; border: 1px solid transparent; } .ds-issued { background: oklch(0.17 0 0); color: oklch(0.99 0 0); } .ds-accepted { background: oklch(0.955 0.04 150); color: oklch(0.48 0.12 150); border-color: color-mix(in oklch, oklch(0.48 0.12 150) 30%, transparent); } .ds-draft { border: 1px dashed oklch(0.62 0.005 95); color: oklch(0.17 0 0); }"
+    },
+    {
+      "name": "Price Sheet Total Ladder",
+      "kind": "custom",
+      "refersTo": "payable-field",
+      "description": "Size-ranked totals ending in the one payable figure on yellow.",
+      "html": "<table class=\"ds-ladder\"><tr class=\"ds-line ds-less\"><th><span class=\"ds-lesstag\">Less</span>New client discount</th><td class=\"ds-neg\">−₱94.50</td></tr><tr class=\"ds-heavy\"><th class=\"ds-major\">Rental total</th><td class=\"ds-major-fig\">₱1,995.50</td></tr><tr class=\"ds-hair\"><th class=\"ds-pay\">Balance on release</th><td class=\"ds-pay-fig\">₱3,995.50</td></tr><tr class=\"ds-heavy ds-payable\"><th>Total contract value</th><td class=\"ds-display\">₱3,995.50</td></tr></table>",
+      "css": ".ds-ladder { font-family: Archivo, system-ui, sans-serif; width: 360px; border-collapse: collapse; background: #fff; font-variant-numeric: tabular-nums; color: oklch(0.17 0 0); } .ds-ladder th { text-align: left; font-weight: 500; padding: 10px 20px; font-size: 14px; } .ds-ladder td { text-align: right; padding: 10px 20px 10px 12px; font-size: 14px; font-weight: 600; white-space: nowrap; } .ds-less { background: color-mix(in oklch, oklch(0.96 0.025 25) 60%, transparent); } .ds-neg { color: oklch(0.5 0.19 27); } .ds-lesstag { display: inline-flex; height: 16px; align-items: center; padding: 0 4px; margin-right: 6px; border: 1px solid color-mix(in oklch, oklch(0.5 0.19 27) 50%, transparent); color: oklch(0.5 0.19 27); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; } .ds-heavy { border-top: 2px solid oklch(0.17 0 0); } .ds-hair { border-top: 1px solid oklch(0.885 0.003 95); } .ds-ladder .ds-major { font-size: 16px; font-weight: 700; } .ds-major-fig { font-size: 24px !important; font-weight: 700 !important; } .ds-ladder .ds-pay { font-weight: 600; } .ds-pay-fig { font-size: 18px !important; font-weight: 700 !important; } .ds-payable { background: oklch(0.865 0.176 92); } .ds-payable th { font-size: 16px; font-weight: 700; padding-top: 16px; padding-bottom: 16px; } .ds-display { font-size: 36px !important; font-weight: 800 !important; font-stretch: 75%; line-height: 1; letter-spacing: -0.005em; }"
+    },
+    {
+      "name": "Service Band",
+      "kind": "custom",
+      "refersTo": "service-band-self-drive",
+      "description": "Head of the price sheet: condensed uppercase service on its colour.",
+      "html": "<div class=\"ds-band ds-band-sd\"><span>Self-Drive</span><small>Estimate</small></div><div class=\"ds-band ds-band-wd\"><span>With Driver</span><small>QTN-2026-001</small></div>",
+      "css": ".ds-band { font-family: Archivo, system-ui, sans-serif; width: 360px; min-height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; box-sizing: border-box; } .ds-band span { font-size: 24px; font-weight: 800; font-stretch: 75%; line-height: 1; letter-spacing: .025em; text-transform: uppercase; } .ds-band small { font-size: 14px; font-weight: 600; } .ds-band-sd { background: oklch(0.865 0.176 92); color: oklch(0.17 0 0); } .ds-band-wd { background: oklch(0.17 0 0); color: oklch(0.99 0 0); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Davao Grid",
+    "overview": "A quotation is a Swiss price sheet. The staff app is set in the International Typographic Style: one grid, flush-right tabular figures, square corners, and totals that are told apart by a fixed size step rather than by bold alone. The palette is the logo's three colours and nothing else carries brand: logo yellow, ink black, white. Yellow is never a decorative tint; it is a whole field that marks the one thing that matters on the surface (the active nav item, the Self-Drive service, the amount the client pays in full, the current selection).\n\nDensity is operational. Staff work desktop and phone equally with Messenger open beside the app, so the sheet is compact (20px gutter, 10px row rhythm) and every figure lines up in one column. White work sheets sit on a cool light-grey ground; an ink rail runs down the left. The dark theme is the same world inverted: ink grounds, white ink, and yellow taking over the primary action.\n\nThe quotation PDF (react-pdf) was not restyled in this world and still follows its own layout.",
+    "keyCharacteristics": [
+      "Logo yellow as full fields only, ink as the second voice, white sheets on cool grey.",
+      "Archivo with its width axis: condensed 75% heavy for record numbers, titles and the payable figure; normal width for UI.",
+      "Tabular figures on every element, app-wide.",
+      "Square corners everywhere (radius 0).",
+      "Three rule weights: 1px hairline, 2px ink rule, yellow field.",
+      "Negative money carries a true minus sign, red, and a LESS tag."
+    ],
+    "rules": [
+      { "name": "The Field Rule", "body": "Yellow is a field, never text on white. If yellow appears, it fills a block and ink sits on it.", "section": "colors" },
+      { "name": "The One Payable Rule", "body": "On any priced surface exactly one figure sits on yellow: the amount the client pays in full (Total contract value for Self-Drive, Grand total for With Driver). Yellow money fields exist only on the price-sheet payable row, the quotation document's payable row, and the phone total bar.", "section": "colors" },
+      { "name": "The Service Pair Rule", "body": "Self-Drive is yellow, With Driver is ink, in every band, tag and segmented control.", "section": "colors" },
+      { "name": "The Sign Rule", "body": "A negative amount always has the true minus sign (U+2212) and red; a reducing line also gets the LESS tag. Colour is never the only signal.", "section": "colors" },
+      { "name": "The Size Step Rule", "body": "Totals differ by size tier, not by weight alone. Do not add a total that shares a tier with a different kind of total.", "section": "typography" },
+      { "name": "The One Code Rule", "body": "Every record code uses the code style; a code is a key, not a sentence.", "section": "typography" },
+      { "name": "The Rule-Not-Shadow Rule", "body": "Separate with a rule weight or a field, never a shadow: hairline (1px) between lines, ink rule (2px) above a new money tier, yellow field for the payable block.", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** put yellow only as a filled block with ink on it (oklch(0.865 0.176 92) under oklch(0.17 0 0)).",
+      "**Do** give each priced surface exactly one payable figure on yellow, in condensed 800 at 36px (24px in the phone bar).",
+      "**Do** pair Self-Drive with yellow and With Driver with ink in every band, tag and control.",
+      "**Do** render every amount through Money: tabular, true minus (U+2212), red when negative, LESS tag on reducing lines.",
+      "**Do** separate money tiers with a 2px ink rule and lines with a 1px hairline.",
+      "**Do** set record numbers (QTN, JMV) and plates in the one code style.",
+      "**Do** keep corners square (0px) on every component."
+    ],
+    "donts": [
+      "**Don't** set yellow text on white or use yellow as a tint behind ordinary content.",
+      "**Don't** separate totals by bold alone; use the size tiers of the total ladder.",
+      "**Don't** add shadows to staff surfaces; depth is ground, ring and rule.",
+      "**Don't** let colour be the only signal: status needs its word, a negative needs its sign.",
+      "**Don't** use a second display family; condensed Archivo is the display voice."
+    ]
+  }
+}

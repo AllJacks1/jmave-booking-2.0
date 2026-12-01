@@ -94,7 +94,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
       <PageHeader
         title={q.number ?? "Quotation"}
         description={
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2 text-base text-foreground">
             <QuoteStatusBadge status={q.effective} kind={q.kind} />
             {q.clientName ?? "No client"} · {q.consultantName ?? "—"}
           </span>
@@ -171,7 +171,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
 function Info({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <p className="text-xs text-muted-foreground uppercase">{label}</p>
+      <p className="label-caps text-muted-foreground">{label}</p>
       <div className="break-words whitespace-pre-wrap">{value}</div>
     </div>
   );

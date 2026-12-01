@@ -86,7 +86,7 @@ export function BookingActions({
             <DialogDescription>Confirming reserves the car for this schedule. Nobody else can confirm it for an overlapping time.</DialogDescription>
           </DialogHeader>
           {availability && availability.state !== "available" ? (
-            <p className={availability.state === "booked" ? "text-sm text-destructive" : "text-sm text-amber-700 dark:text-amber-400"}>
+            <p className={availability.state === "booked" ? "text-sm text-destructive" : "text-sm text-warning"}>
               {availabilityMessage(availability)}
             </p>
           ) : null}

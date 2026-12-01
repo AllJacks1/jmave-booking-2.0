@@ -4,6 +4,11 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * J-MaVe visual system (DESIGN.md): logo yellow, ink black, white.
+ * Yellow owns whole fields (active nav, Self-Drive band, the payable total);
+ * it is never text on white. Money reads in tabular figures everywhere.
+ */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -17,6 +22,7 @@
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
@@ -26,6 +32,7 @@
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
+  --color-rule: var(--rule);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -39,6 +46,19 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  /* Brand + meaning */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-strong: var(--brand-strong);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -49,83 +69,158 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  /* Cool light-grey ground so white work surfaces read as sheets. */
+  --background: oklch(0.948 0.004 250);
+  --foreground: oklch(0.17 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.17 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  /* Phase 5 a11y: 0.556 failed 4.5:1 on --muted; 0.48 passes on white and muted. */
-  --muted-foreground: oklch(0.48 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --popover-foreground: oklch(0.17 0 0);
+  /* Primary action = ink. Yellow is a field, not a button colour on white. */
+  --primary: oklch(0.17 0 0);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.935 0.003 95);
+  --secondary-foreground: oklch(0.17 0 0);
+  --muted: oklch(0.955 0.002 95);
+  /* Phase 5 a11y: ≥4.5:1 on white and on --muted. */
+  --muted-foreground: oklch(0.45 0.005 95);
+  --accent: oklch(0.935 0.003 95);
+  --accent-foreground: oklch(0.17 0 0);
+  --destructive: oklch(0.5 0.19 27);
+  --border: oklch(0.885 0.003 95);
+  /* Input edges ≥3:1 against white (WCAG 1.4.11). */
+  --input: oklch(0.62 0.005 95);
+  /* Rules that separate money tiers. */
+  --rule: oklch(0.17 0 0);
+  --ring: oklch(0.17 0 0);
+  --brand: oklch(0.865 0.176 92);
+  --brand-foreground: oklch(0.17 0 0);
+  --brand-soft: oklch(0.965 0.06 95);
+  /* Dark gold for yellow-family text/icons on white (≥4.5:1). */
+  --brand-strong: oklch(0.5 0.1 85);
+  --ink: oklch(0.17 0 0);
+  --ink-foreground: oklch(0.99 0 0);
+  --negative: oklch(0.5 0.19 27);
+  --negative-soft: oklch(0.96 0.025 25);
+  --positive: oklch(0.48 0.12 150);
+  --positive-soft: oklch(0.955 0.04 150);
+  --warning: oklch(0.5 0.12 65);
+  --warning-soft: oklch(0.96 0.05 85);
+  --chart-1: oklch(0.865 0.176 92);
+  --chart-2: oklch(0.17 0 0);
+  --chart-3: oklch(0.55 0.005 95);
+  --chart-4: oklch(0.48 0.12 150);
+  --chart-5: oklch(0.5 0.19 27);
+  /* Square corners: the Swiss sheet has none. */
+  --radius: 0rem;
+  /* Ink rail. */
+  --sidebar: oklch(0.17 0 0);
+  --sidebar-foreground: oklch(0.93 0 0);
+  --sidebar-muted: oklch(0.72 0 0);
+  --sidebar-primary: oklch(0.865 0.176 92);
+  --sidebar-primary-foreground: oklch(0.17 0 0);
+  --sidebar-accent: oklch(0.25 0 0);
+  --sidebar-accent-foreground: oklch(0.99 0 0);
+  --sidebar-border: oklch(0.28 0 0);
+  --sidebar-ring: oklch(0.865 0.176 92);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: oklch(0.15 0 0);
+  --foreground: oklch(0.96 0 0);
+  --card: oklch(0.2 0 0);
+  --card-foreground: oklch(0.96 0 0);
+  --popover: oklch(0.22 0 0);
+  --popover-foreground: oklch(0.96 0 0);
+  /* On dark grounds yellow carries the primary action. */
+  --primary: oklch(0.865 0.176 92);
+  --primary-foreground: oklch(0.17 0 0);
+  --secondary: oklch(0.27 0 0);
+  --secondary-foreground: oklch(0.96 0 0);
+  --muted: oklch(0.25 0 0);
+  --muted-foreground: oklch(0.74 0 0);
+  --accent: oklch(0.27 0 0);
+  --accent-foreground: oklch(0.96 0 0);
+  --destructive: oklch(0.7 0.17 25);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 35%);
+  --rule: oklch(0.96 0 0);
+  --ring: oklch(0.865 0.176 92);
+  --brand: oklch(0.865 0.176 92);
+  --brand-foreground: oklch(0.17 0 0);
+  --brand-soft: oklch(0.3 0.05 92);
+  --brand-strong: oklch(0.865 0.176 92);
+  --ink: oklch(0.96 0 0);
+  --ink-foreground: oklch(0.17 0 0);
+  --negative: oklch(0.72 0.16 25);
+  --negative-soft: oklch(0.28 0.06 25);
+  --positive: oklch(0.75 0.13 150);
+  --positive-soft: oklch(0.27 0.05 150);
+  --warning: oklch(0.8 0.13 80);
+  --warning-soft: oklch(0.3 0.06 80);
+  --chart-1: oklch(0.865 0.176 92);
+  --chart-2: oklch(0.96 0 0);
+  --chart-3: oklch(0.6 0 0);
+  --chart-4: oklch(0.75 0.13 150);
+  --chart-5: oklch(0.72 0.16 25);
+  --sidebar: oklch(0.11 0 0);
+  --sidebar-foreground: oklch(0.93 0 0);
+  --sidebar-muted: oklch(0.7 0 0);
+  --sidebar-primary: oklch(0.865 0.176 92);
+  --sidebar-primary-foreground: oklch(0.17 0 0);
+  --sidebar-accent: oklch(0.22 0 0);
+  --sidebar-accent-foreground: oklch(0.99 0 0);
+  --sidebar-border: oklch(0.25 0 0);
+  --sidebar-ring: oklch(0.865 0.176 92);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    /* Every figure lines up: money, dates, plates. */
+    font-variant-numeric: tabular-nums;
+    scrollbar-color: oklch(0.7 0.005 95) transparent;
+  }
+  .dark {
+    scrollbar-color: oklch(0.4 0 0) transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    caret-color: var(--foreground);
+    accent-color: var(--ink);
+  }
+  ::selection {
+    background: var(--brand);
+    color: var(--brand-foreground);
+  }
+  :focus-visible {
+    outline-color: var(--ring);
+  }
+}
+
+@layer utilities {
+  /* Condensed heavy Archivo: record numbers, page titles, the payable figure. */
+  .font-display {
+    font-stretch: 75%;
+    font-weight: 800;
+    letter-spacing: -0.005em;
+  }
+  /* One style for every code: QTN / JMV numbers, plates, references. */
+  .code-id {
+    font-stretch: 85%;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Small uppercase field label. */
+  .label-caps {
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
 }

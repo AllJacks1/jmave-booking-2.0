@@ -132,7 +132,7 @@ export function CalendarGrid({
                     <span className="truncate font-medium" title={row.vehicle.name}>
                       {row.vehicle.name}
                     </span>
-                    {row.vehicle.plate ? <span className="text-xs text-muted-foreground">{row.vehicle.plate}</span> : null}
+                    {row.vehicle.plate ? <span className="code-id text-xs text-muted-foreground">{row.vehicle.plate}</span> : null}
                   </div>
                   <div className="relative border-b" style={{ gridColumn: `span ${days.length}`, minHeight: height }} data-testid={`calendar-row-${row.vehicle.id}`}>
                     <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}>

@@ -14,8 +14,8 @@ export function AvailabilityNote({ availability, className }: { availability: Av
       data-state={state}
       className={cn(
         "flex items-center gap-2 text-sm",
-        state === "available" && "text-emerald-700 dark:text-emerald-400",
-        state === "pending_overlap" && "text-amber-700 dark:text-amber-400",
+        state === "available" && "text-positive",
+        state === "pending_overlap" && "text-warning",
         state === "booked" && "text-destructive",
         className,
       )}

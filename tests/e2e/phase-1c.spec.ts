@@ -83,7 +83,7 @@ test("quick quote: SD-2 prices exactly; copy text; PDF downloads", async ({ page
   await page.getByRole("switch", { name: /Reservation fee/ }).click();
   const panel = page.getByTestId("price-panel");
   await expect(panel.getByRole("row", { name: /Rental total ₱2,191\.00/ })).toBeVisible();
-  await expect(panel.getByRole("row", { name: /New client discount.*-₱79\.00/ })).toBeVisible();
+  await expect(panel.getByRole("row", { name: /New client discount.*[−-]₱79\.00/ })).toBeVisible();
   await expect(panel.getByRole("row", { name: /Balance on release ₱3,201\.00/ })).toBeVisible();
   await expect(panel.getByRole("row", { name: /Total contract value ₱4,191\.00/ })).toBeVisible();
   await page.screenshot({ path: info.outputPath("quick-quote.png"), fullPage: true });

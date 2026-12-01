@@ -48,7 +48,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHeader
-        title={b.number}
+        title={<span className="code-id">{b.number}</span>}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <BookingStatusBadge status={b.status} />
@@ -248,7 +248,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
                 label="Quotation"
                 value={
                   v.quotation ? (
-                    <Link className="underline-offset-4 hover:underline" href={`/quotes/${v.quotation.id}`}>
+                    <Link className="code-id underline-offset-4 hover:underline" href={`/quotes/${v.quotation.id}`}>
                       {v.quotation.number}
                     </Link>
                   ) : (

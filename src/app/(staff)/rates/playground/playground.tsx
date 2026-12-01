@@ -380,7 +380,7 @@ function Result({
           </p>
         ) : null}
         {warnings.map((w) => (
-          <p key={w} className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
+          <p key={w} className="flex items-center gap-2 text-sm text-warning">
             <TriangleAlertIcon className="size-4" />
             {w}
           </p>

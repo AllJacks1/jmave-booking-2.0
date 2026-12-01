@@ -5,6 +5,7 @@ import {
   effectiveStatus,
   fmtAmount,
   fmtDateTime,
+  fmtDayDate,
   fmtPhone,
   pdfFileName,
   quoteText,
@@ -183,5 +184,12 @@ describe("helpers", () => {
     expect(pdfFileName({ number: null, clientName: null, issuedAt: manilaToUtc("2026-11-23", "10:30") })).toBe(
       "Estimate_2026-11-23_1030.pdf",
     );
+  });
+});
+
+describe("fmtDayDate", () => {
+  it("adds the Manila weekday", () => {
+    // 2026-12-04 00:30 Manila is still Thursday 16:30 UTC.
+    expect(fmtDayDate(manilaToUtc("2026-12-04", "00:30"))).toBe("Fri, Dec 4, 2026");
   });
 });

@@ -64,7 +64,7 @@ export function FleetTable({ vehicles, canEdit }: { vehicles: VehicleItem[]; can
                     {[v.make, v.model, v.year, v.color, v.transmission].filter(Boolean).join(" · ")}
                   </div>
                 </TableCell>
-                <TableCell className="font-mono text-xs">{v.plate ?? "—"}</TableCell>
+                <TableCell className="code-id text-xs">{v.plate ?? "—"}</TableCell>
                 <TableCell>
                   {v.bodyType ? BODY_TYPE_LABELS[v.bodyType] : <Badge variant="destructive">Missing</Badge>}
                   {v.category ? <span className="text-xs text-muted-foreground"> · {CATEGORY_LABELS[v.category as Category] ?? v.category}</span> : null}

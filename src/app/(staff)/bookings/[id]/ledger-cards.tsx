@@ -27,11 +27,12 @@ import {
 } from "@/lib/bookings/constants";
 import type { Ledger } from "@/lib/bookings/ledger";
 import { parsePesoToCentavos } from "@/lib/money";
+import { LessTag, Money } from "@/components/money";
 import { fmtPeso, fmtShortDateTime } from "@/lib/quotes/document";
 import { manilaDateKey, manilaTime } from "@/lib/time";
 import { addChargeAction, addPaymentAction, applyDepositAction, removeChargeAction, voidPaymentAction } from "../actions";
 
-const selectClass = "h-9 w-full rounded-md border bg-background px-2 text-sm";
+const selectClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm font-medium";
 
 type Result = { ok: true } | ActionFailure;
 
@@ -114,13 +115,20 @@ export function ChargesCard({
               </TableRow>
             ) : (
               charges.map((c) => (
-                <TableRow key={c.id} data-testid="charge-row" data-source={c.source} data-kind={c.kind}>
+                <TableRow
+                  key={c.id}
+                  data-testid="charge-row"
+                  data-source={c.source}
+                  data-kind={c.kind}
+                  className={c.amountCentavos < 0 ? "bg-negative-soft/60" : undefined}
+                >
                   <TableCell className="pl-6 whitespace-normal">
+                    {c.amountCentavos < 0 ? <LessTag /> : null}
                     {c.label}
                     {c.kind !== "quoted" ? <span className="ml-2 text-xs text-muted-foreground">{CHARGE_KIND_LABELS[c.kind]}</span> : null}
                   </TableCell>
                   <TableCell className="text-muted-foreground">{c.source === "quote" ? "Quote" : c.source === "check_in" ? "Check-in" : "Manual"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{fmtPeso(c.amountCentavos)}</TableCell>
+                  <TableCell className="text-right font-semibold"><Money centavos={c.amountCentavos} /></TableCell>
                   <TableCell className="pr-6">
                     {open && (c.source === "manual" || (c.source === "check_in" && canRemoveCheckIn)) ? (
                       <Button size="icon" variant="ghost" aria-label="Remove charge" onClick={() => setRemoving(c)}>
@@ -322,10 +330,10 @@ export function PaymentsCard({
         ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-4 px-0">
-        <dl className="grid grid-cols-2 gap-3 px-6 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-2 px-3 text-sm sm:grid-cols-4">
           <Stat label="Charges" value={fmtPeso(ledger.charges)} />
           <Stat label="Paid (net)" value={fmtPeso(ledger.paidIn - ledger.paidOut)} />
-          <Stat label="Balance" value={fmtPeso(ledger.balance)} strong testId="balance" />
+          <Stat label="Rental balance due" note="Deposit not included" value={fmtPeso(ledger.balance)} strong testId="balance" />
           <Stat label="Deposit held" value={fmtPeso(ledger.depositHeld)} strong testId="deposit-held" />
         </dl>
         <Table>
@@ -362,7 +370,7 @@ export function PaymentsCard({
                   </TableCell>
                   <TableCell>{PAYMENT_METHOD_LABELS[p.method]}</TableCell>
                   <TableCell className="max-w-32 truncate">{p.collectorLabel}</TableCell>
-                  <TableCell className="text-right tabular-nums">{fmtPeso(p.direction === "out" ? -p.amountCentavos : p.amountCentavos)}</TableCell>
+                  <TableCell className="text-right font-semibold"><Money centavos={p.direction === "out" ? -p.amountCentavos : p.amountCentavos} className={p.voidedAt ? "text-inherit" : undefined} /></TableCell>
                   <TableCell className="pr-6">
                     {canVoid && !p.voidedAt ? (
                       <Button size="icon" variant="ghost" aria-label="Void payment" onClick={() => setVoiding(p)}>
@@ -545,13 +553,29 @@ export function PaymentsCard({
   );
 }
 
-function Stat({ label, value, strong, testId }: { label: string; value: string; strong?: boolean; testId?: string }) {
+/** Ledger figure. `field`: the figure staff act on (the balance still owed) sits on the yellow field. */
+function Stat({
+  label,
+  value,
+  strong,
+  field,
+  note,
+  testId,
+}: {
+  label: string;
+  value: string;
+  strong?: boolean;
+  field?: boolean;
+  note?: string;
+  testId?: string;
+}) {
   return (
-    <div>
-      <dt className="text-xs text-muted-foreground uppercase">{label}</dt>
-      <dd className={strong ? "text-base font-semibold tabular-nums" : "tabular-nums"} data-testid={testId}>
+    <div className={field ? "bg-brand px-3 py-2 text-brand-foreground" : "px-3 py-2"}>
+      <dt className={field ? "label-caps text-brand-foreground/80" : "label-caps text-muted-foreground"}>{label}</dt>
+      <dd className={strong ? "mt-0.5 text-xl font-bold whitespace-nowrap" : "mt-0.5 text-base font-semibold whitespace-nowrap"} data-testid={testId}>
         {value}
       </dd>
+      {note ? <dd className="text-xs font-medium opacity-80">{note}</dd> : null}
     </div>
   );
 }

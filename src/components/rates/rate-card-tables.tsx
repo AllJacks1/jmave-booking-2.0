@@ -41,7 +41,7 @@ function V({ path, suffix }: { path: string; suffix?: string }) {
         <input
           aria-label={path}
           inputMode="decimal"
-          className={`h-8 w-24 rounded-md border bg-background px-2 text-right text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring ${error ? "border-destructive" : ""} ${changed ? "bg-amber-50 dark:bg-amber-950/40" : ""}`}
+          className={`h-8 w-24 rounded-md border bg-background px-2 text-right text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring ${error ? "border-destructive" : ""} ${changed ? "bg-brand-soft" : ""}`}
           defaultValue={toInput(path, value)}
           onChange={(e) => onChange(path, fromInput(path, e.target.value))}
         />
@@ -51,7 +51,7 @@ function V({ path, suffix }: { path: string; suffix?: string }) {
   }
   return (
     <span
-      className={`tabular-nums ${changed ? "rounded bg-amber-100 px-1 font-medium dark:bg-amber-900/50" : ""}`}
+      className={`tabular-nums ${changed ? "rounded bg-brand-soft px-1 font-semibold" : ""}`}
       title={changed ? `Was ${formatValue(path, before)}` : undefined}
       data-changed={changed || undefined}
     >
@@ -154,7 +154,7 @@ export function RateCardTables(props: Props) {
           }
         >
           {wagonCity > mpvCity ? (
-            <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
+            <p className="flex items-center gap-2 text-sm text-warning">
               <TriangleAlertIcon className="size-4" />
               Wagon “Within Davao City” is higher than MPV (as in the old sheet). Check with the owner.
             </p>

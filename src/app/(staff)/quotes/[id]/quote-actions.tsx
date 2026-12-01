@@ -58,7 +58,7 @@ export function QuoteActions({
   };
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2 rounded-md bg-card p-2 ring-1 ring-border" role="toolbar" aria-label="Quotation actions">
       {booking ? (
         <Button asChild>
           <Link href={`/bookings/${booking.id}`}>
@@ -85,6 +85,9 @@ export function QuoteActions({
           Convert to booking
         </Button>
       ) : null}
+      {(open || status === "accepted") && canConvert && !booking && !hasVehicle ? (
+        <span className="text-xs font-medium text-muted-foreground">Revise and choose a specific car to convert.</span>
+      ) : null}
       {imported ? null : (
         <>
       <Button asChild variant={booking || (open && canConvert) ? "secondary" : "default"}>
@@ -106,6 +109,7 @@ export function QuoteActions({
         </>
       )}
       {extra}
+      <div className="flex flex-wrap gap-2 sm:ml-auto">
       {revisable ? (
         <Button
           variant="outline"
@@ -137,11 +141,12 @@ export function QuoteActions({
         </>
       ) : null}
       {open || status === "expired" ? (
-        <Button variant="outline" disabled={busy} onClick={() => setLostOpen(true)}>
+        <Button variant="destructive" disabled={busy} onClick={() => setLostOpen(true)}>
           <XIcon />
           Mark lost
         </Button>
       ) : null}
+      </div>
       <Dialog open={lostOpen} onOpenChange={setLostOpen}>
         <DialogContent>
           <DialogHeader>
