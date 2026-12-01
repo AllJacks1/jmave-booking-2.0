@@ -10,7 +10,7 @@ import { activateRateCardAction, createDraftAction } from "./actions";
 
 type Card = { id: string; version: number; name: string; status: "draft" | "active" | "archived" };
 
-/** Super Admin buttons for one card: edit (drafts), new draft from it, activate. */
+/** Super Admin buttons for one card: edit (draft, or active → new version), new draft from it, activate. */
 export function CardActions({ card, size = "sm" }: { card: Card; size?: "sm" | "default" }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -38,7 +38,7 @@ export function CardActions({ card, size = "sm" }: { card: Card; size?: "sm" | "
 
   return (
     <div className="flex flex-wrap justify-end gap-2">
-      {card.status === "draft" ? (
+      {card.status !== "archived" ? (
         <Button asChild variant="outline" size={size}>
           <Link href={`/rates/${card.id}/edit`}>
             <PencilIcon />

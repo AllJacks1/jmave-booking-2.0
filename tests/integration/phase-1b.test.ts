@@ -7,7 +7,7 @@ import { createClient, searchClients, setBlacklist, updateClient } from "@/lib/c
 import { createVehicle, updateVehicle } from "@/lib/fleet/service";
 import { commitImport, previewUpload, validateUpload } from "@/lib/import/service";
 import { EXPECTED_RATE_CARD_V1 } from "@/lib/pricing/expected-v1";
-import { activateRateCard, addHoliday, createDraft, getActiveRateCard, listHolidays, removeHoliday, updateDraft } from "@/lib/rates/service";
+import { activateRateCard, addHoliday, createDraft, getActiveRateCard, listHolidays, removeHoliday, reviseActiveRateCard, updateDraft } from "@/lib/rates/service";
 import { bookingWorkbook, dmsWorkbook } from "../fixtures/workbooks";
 import { makeUser, truncateAll } from "./helpers";
 
@@ -156,6 +156,34 @@ describe.skipIf(!hasTestDb)("Phase 1b against the database", () => {
       expect(cards).toEqual({ 1: "archived", 2: "draft", 3: "active" });
       const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, "rate_card.activate"));
       expect(audit.entityId).toBe(draft.data.id);
+    });
+
+    it("editing the active card saves the next version as active and keeps the old one", async () => {
+      const sa = await makeUser("super_admin");
+      const admin = await makeUser("admin");
+      await importFile(sa, BOOKING, await bookingWorkbook());
+      const v1 = (await getActiveRateCard())!;
+      const data = structuredClone(v1.data);
+      data.selfDrive.daily.compact.h24 = 165000;
+
+      expect(await reviseActiveRateCard(admin, { id: v1.id, name: v1.name, notes: "", data })).toMatchObject({ ok: false, status: 403 });
+
+      const same = await reviseActiveRateCard(sa, { id: v1.id, name: v1.name, notes: v1.notes ?? "", data: v1.data });
+      expect(same).toMatchObject({ ok: true, data: { id: v1.id, version: 1, changed: 0 } });
+
+      const r = await reviseActiveRateCard(sa, { id: v1.id, name: v1.name, notes: "", data });
+      if (!r.ok) throw new Error(r.error);
+      expect(r.data).toMatchObject({ version: 3, changed: 1 });
+      const active = (await getActiveRateCard())!;
+      expect(active.id).toBe(r.data.id);
+      expect(active.data.selfDrive.daily.compact.h24).toBe(165000);
+      const [old] = await db.select().from(rateCards).where(eq(rateCards.id, v1.id));
+      expect(old.status).toBe("archived");
+      expect((old.data as typeof v1.data).selfDrive.daily.compact.h24).toBe(v1.data.selfDrive.daily.compact.h24);
+
+      expect(await reviseActiveRateCard(sa, { id: v1.id, name: v1.name, notes: "", data })).toMatchObject({ ok: false, status: 409 });
+      const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, "rate_card.revise_active"));
+      expect(audit.entityId).toBe(r.data.id);
     });
 
     it("Admin is read-only on rates and holidays", async () => {

@@ -16,8 +16,10 @@ You set the system up and own the prices, users and settings.
 - **Users** (Administration → Users). Click **New user**, choose the role, and give the person the temporary password shown once. Use the **⋯** menu on a row to edit, reset the password (signs them out) or deactivate. You cannot deactivate yourself or the last Super Admin.
   ![Users](user-guide/admin-users.png)
 - **Rates** (Administration → Rates). The active rate card prices every new quotation. To change prices:
-  1. Click **New draft** to copy the active card, then edit the draft.
-  2. Click **Activate**. The old card is archived.
+  - **Quick change:** click **Edit** on the active card, change the values, then **Save & activate as new version**. The new version is active at once and the old card is archived.
+  - **Prepare changes for later:**
+    1. Click **New draft** to copy the active card, then edit the draft.
+    2. Click **Activate**. The old card is archived.
 
   Issued quotations keep their old prices. Use **Compare** to see the differences between cards, and **Playground** to try prices before you activate.
   ![Rates](user-guide/admin-rates.png)
@@ -52,7 +54,7 @@ You quote, book and take payments.
 
 - **Dashboard.** Quotations expiring soon, your quotations today, and who is on duty.
   ![Dashboard](user-guide/sales-dashboard.png)
-- **Quick quote** (Quotations → Quick quote). A fast estimate with no number. Use **Copy text** for chat, or **Download PDF**. **Make formal** turns it into a numbered quotation.
+- **Quick quote** (Quotations → Quick quote). A fast estimate with no number. It starts as a repeat client with no reservation fee; switch **Reservation fee** on, or untick **Repeat client** for the 5% new-client discount. Use **Copy text** for chat, or **Download PDF**. **Make formal** turns it into a numbered quotation.
   ![Quick quote](user-guide/sales-quick-quote.png)
 - **Formal quotation** (Quotations → New quotation):
   - Pick or add the client, then choose the car and dates. The availability note shows whether the car is free.

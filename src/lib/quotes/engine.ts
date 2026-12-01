@@ -69,6 +69,11 @@ export function redemptionOf(result: QuoteResult | null | undefined): RewardsRed
   return result?.rewards ?? null;
 }
 
+/** Reservation fee asked on the quotation: 0 when switched off. */
+export function reservationFeeOf(form: Pick<QuoteForm, "withReservationFee" | "reservationFee">): number {
+  return form.withReservationFee ? form.reservationFee : 0;
+}
+
 /** Price a form. Throws `PricingInputError` for input the engine rejects. */
 export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
   const { bodyType, category } = resolveBody(form, ctx.vehicle);
@@ -104,7 +109,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
       oneWayDistanceKm: form.oneWayDistanceKm,
       includeFuel: form.includeFuel,
       fuelPrices: form.fuelPrices,
-      reservationFee: form.reservationFee,
+      reservationFee: reservationFeeOf(form),
       deposit: form.deposit,
       paymentMethods: { rental: form.rentalMethod, reservation: form.reservationMethod, deposit: form.depositMethod },
       ...rewardsInput(form),
@@ -144,7 +149,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
     mealPerDay: form.mealPerDay,
     accommodationPerDay: form.accommodationPerDay,
     fuelPrices: form.fuelPrices,
-    reservationFee: form.reservationFee,
+    reservationFee: reservationFeeOf(form),
     discount: form.discount,
     paymentMethods: { rental: form.rentalMethod, reservation: form.reservationMethod },
     ...rewardsInput(form),

@@ -308,6 +308,8 @@ External calls (Rework, email) never run inside a user request. The request writ
 | 2026-11-27 | Staging = Railway environment forked from production with its own Postgres/volume, worker and backup; seeded only by `pnpm db:seed:staging` (`src/lib/seed/staging.ts`, invented data through the real services; refuses outside staging/local). Its TCP proxy is off except during reseeds/restore drills. |
 | 2026-11-27 | Performance: trigram indexes on quotation/booking numbers, booking client names, client email/phone; btree on `bookings.end_at` (migration `0007_phase_5`). With ~3 years of invented volume (6,000 quotations, 1,500 bookings, 3,000 clients, 30,000 audit rows) every list/search/audit query is < 20 ms, board ~25 ms, month calendar < 5 ms. |
 | 2026-11-27 | Owner answers to PLAN §8: Q1–Q12 keep the defaults as built (rounding line, fuel switch default on, FORMULA current with QP FORMULA as draft, pick-up table unused, manual tiers / no point expiry / 1-year membership, fuel-shortage formula, Van ₱500/hr, City Saver flat per booking, holiday driver fee ×2, OT premium once, 60-min grace, expired card renewed on next return). The 24h-tier night-differential rule (2026-11-23) is confirmed. Rework date unit stays open until a real test lead. |
+| 2026-12-01 | Reservation fee is a switch on the quotation form (`withReservationFee`, stored in `inputs`; missing = on, so older quotations price as before). Off = RF 0: nothing due today for RF, the balance on release goes up by the RF, totals unchanged, and the "Reservation fee (today)" row is left out of documents. Quick quotations default to RF **off** and **repeat client** (no 5% new-client discount); formal quotations keep RF on and repeat "from history". "Make formal" from a quick estimate turns RF back on. |
+| 2026-12-01 | The active rate card can be edited (Super Admin, `rates.edit`). The active row itself never changes: saving creates the next version, makes it active at once and archives the old one (audit `rate_card.revise_active` with the changed values), so quotations and bookings priced with the old card keep their numbers. No change = nothing saved. The draft → activate flow stays. |
 
 ## 8. Open questions (build with the default; confirm with the owner when possible)
 
@@ -580,3 +582,13 @@ Append one entry per session. Newest last.
 | Custom domains (app + `book.`) and DNS | ⏳ owner |
 | First Super Admin on production via `/setup`, then import both workbooks | ⏳ owner (production state not checked here) |
 | Rework test lead and date unit | ⏳ owner |
+
+### 2026-12-01 — Phase 5 follow-up — Reservation fee switch, quick-quote defaults, edit active rate card
+
+- Built:
+  - Quotation form: `withReservationFee` switch (`src/lib/quotes/schema.ts`), applied in `priceQuote` via `reservationFeeOf` (`src/lib/quotes/engine.ts`); the pricing engine is unchanged (it already takes RF as an input). Quick quotation: "Reservation fee (₱500)" switch next to With CDW, default off; "Repeat client" checkbox default on (`src/lib/quotes/defaults.ts`). Formal: "Ask for a reservation fee" switch in Payment; RF amount and method show only when on. Price panel shows the RF row when there is one; `sdPayable` drops the RF row when 0 (PDF and web view).
+  - Rate cards: Edit button on the active card; the editor saves through `reviseActiveRateCard` (`src/lib/rates/service.ts`), which inserts the next version as active and archives the old one in one transaction.
+  - Tests: unit (RF switch, quick/formal defaults, old inputs default to RF on), integration (active-card edit: 403 for Admin, no-op when unchanged, new version active, old archived with old values, 409 on a stale card, audit row), e2e quick-quote test now sets new client + RF on before checking SD-2.
+- Not done: no e2e for the active-card editor page. The With Driver quick form has no RF switch (RF does not change its totals there).
+- Known issues: none new.
+- Decisions made (also added to §7): RF switch and quick-quote defaults; editing the active rate card makes a new active version.
