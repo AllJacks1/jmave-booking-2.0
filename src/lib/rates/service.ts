@@ -5,7 +5,7 @@ import { holidays, rateCards, type RateCardRow } from "@/db/schema";
 import { ActionError, defineAction } from "@/lib/actions";
 import { withAudit } from "@/lib/audit";
 import { diffRateCards, rateCardDataSchema, type RateCardData } from "@/lib/pricing/rate-card";
-import { createDraftSchema, holidayIdSchema, holidaySchema, rateCardIdSchema, updateDraftSchema } from "./schema";
+import { createDraftSchema, holidayIdSchema, holidaySchema, rateCardIdSchema, reviseActiveSchema, updateDraftSchema } from "./schema";
 
 export type RateCard = Omit<RateCardRow, "data"> & { data: RateCardData; valid: boolean };
 
@@ -86,6 +86,67 @@ export const updateDraft = defineAction({
         tx,
       );
       return { id, changed: changes.length };
+    });
+  },
+});
+
+/**
+ * Edit the active card. The active card itself never changes (quotations and
+ * bookings priced with it keep their numbers): the edited values become the
+ * next version, which is activated at once, and the old card is archived.
+ */
+export const reviseActiveRateCard = defineAction({
+  permission: "rates.edit",
+  input: reviseActiveSchema,
+  handler: async (actor, { id, name, notes, data }) => {
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('rate_cards'))`);
+      const [cur] = await tx.select().from(rateCards).where(eq(rateCards.id, id)).for("update");
+      if (!cur) throw new ActionError(404, "Rate card not found.");
+      if (cur.status !== "active") {
+        throw new ActionError(409, "This card is no longer the active one. Reload and edit the current active card.");
+      }
+      const changes = diffRateCards(cur.data, data);
+      if (!changes.length && name === cur.name && notes === cur.notes) {
+        return { id: cur.id, version: cur.version, changed: 0 };
+      }
+      const [{ max }] = await tx.select({ max: sql<number>`coalesce(max(${rateCards.version}), 0)::int` }).from(rateCards);
+      await tx.update(rateCards).set({ status: "archived" }).where(eq(rateCards.id, cur.id));
+      const now = new Date();
+      const [row] = await tx
+        .insert(rateCards)
+        .values({
+          version: max + 1,
+          name,
+          notes,
+          status: "active",
+          effectiveFrom: now,
+          data,
+          source: `copy:v${cur.version}`,
+          createdBy: actor.id,
+        })
+        .returning();
+      await withAudit(
+        actor,
+        "rate_card.revise_active",
+        "rate_card",
+        row.id,
+        {
+          active: { id: cur.id, version: cur.version },
+          name: cur.name,
+          notes: cur.notes,
+          values: Object.fromEntries(changes.map((c) => [c.path, c.before])),
+        },
+        {
+          active: { id: row.id, version: row.version },
+          effectiveFrom: now.toISOString(),
+          name,
+          notes,
+          values: Object.fromEntries(changes.map((c) => [c.path, c.after])),
+        },
+        tx,
+      );
+      return { id: row.id, version: row.version, changed: changes.length };
     });
   },
 });

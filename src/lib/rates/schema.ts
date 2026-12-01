@@ -21,6 +21,10 @@ export const updateDraftSchema = z.object({
 });
 export type UpdateDraftInput = z.input<typeof updateDraftSchema>;
 
+/** Edit the active card: `id` is the active card; saving makes the next version active. */
+export const reviseActiveSchema = updateDraftSchema;
+export type ReviseActiveInput = z.input<typeof reviseActiveSchema>;
+
 export const rateCardIdSchema = z.object({ id: z.uuid() });
 
 export const holidaySchema = z.object({

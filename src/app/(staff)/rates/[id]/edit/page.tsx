@@ -15,15 +15,28 @@ export default async function EditRateCardPage({ params }: { params: Promise<{ i
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [card, active] = await Promise.all([getRateCard(id), getActiveRateCard()]);
   if (!card) notFound();
-  if (card.status !== "draft") redirect(`/rates/${id}`);
+  if (card.status === "archived") redirect(`/rates/${id}`);
+  const isActive = card.status === "active";
 
   return (
     <>
       <PageHeader
         title={`Edit v${card.version}`}
-        description={`Amounts in pesos, percentages in %. Highlighted cells differ from ${active ? `active v${active.version}` : "the starting values"}.`}
+        description={
+          isActive
+            ? `Active card. Saving creates the next version and makes it active at once; v${card.version} is archived, so quotations and bookings already priced with it keep their numbers. Highlighted cells are your changes.`
+            : `Amounts in pesos, percentages in %. Highlighted cells differ from ${active ? `active v${active.version}` : "the starting values"}.`
+        }
       />
-      <RateCardEditor id={card.id} name={card.name} notes={card.notes ?? ""} data={card.data} compareTo={active?.data ?? card.data} />
+      <RateCardEditor
+        id={card.id}
+        version={card.version}
+        mode={isActive ? "active" : "draft"}
+        name={card.name}
+        notes={card.notes ?? ""}
+        data={card.data}
+        compareTo={isActive ? card.data : (active?.data ?? card.data)}
+      />
     </>
   );
 }

@@ -167,10 +167,9 @@ export function sdPayable(doc: Pick<QuoteDoc, "result">) {
   const r = doc.result;
   if (r.service !== "self_drive") return null;
   const p = r.payable;
-  const rows: Totals = [
-    { label: "Reservation fee (today)", amount: p.reservationFee },
-    { label: "Delivery fee (today)", amount: p.deliveryFee },
-  ];
+  const rows: Totals = [];
+  if (p.reservationFee) rows.push({ label: "Reservation fee (today)", amount: p.reservationFee });
+  rows.push({ label: "Delivery fee (today)", amount: p.deliveryFee });
   if (p.terminalFees.reservation) rows.push({ label: "Terminal fee, reservation (card)", amount: p.terminalFees.reservation });
   if (p.terminalFees.rental) rows.push({ label: "Terminal fee, rental (card)", amount: p.terminalFees.rental });
   if (p.terminalFees.deposit) rows.push({ label: "Terminal fee, deposit (card)", amount: p.terminalFees.deposit });

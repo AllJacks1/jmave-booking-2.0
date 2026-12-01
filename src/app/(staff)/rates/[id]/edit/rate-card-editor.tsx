@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { describePath, setPath } from "@/lib/pricing/paths";
 import { diffRateCards, rateCardDataSchema, type RateCardData } from "@/lib/pricing/rate-card";
-import { updateDraftAction } from "../../actions";
+import { reviseActiveRateCardAction, updateDraftAction } from "../../actions";
 
 /** Zod issue path (`withDriver.driverFee.h8.0`) → table path (`withDriver.driverFee.h8[0]`). */
 function tablePath(path: (string | number | symbol)[]): string {
@@ -23,12 +23,17 @@ function tablePath(path: (string | number | symbol)[]): string {
 
 export function RateCardEditor({
   id,
+  version,
+  mode,
   name: initialName,
   notes: initialNotes,
   data: initialData,
   compareTo,
 }: {
   id: string;
+  version: number;
+  /** `active`: saving makes a new active version instead of changing this card. */
+  mode: "draft" | "active";
   name: string;
   notes: string;
   data: RateCardData;
@@ -60,8 +65,14 @@ export function RateCardEditor({
       return;
     }
     setErrors({});
+    if (mode === "active") {
+      if (!unsaved && name === initialName && notes === initialNotes) return void toast.info("No changes to save.");
+      const msg = `Save as a new version and make it active? v${version} is archived; new quotations use the new rates from now on.`;
+      if (!confirm(msg)) return;
+    }
     start(async () => {
-      const r = await updateDraftAction({ id, name, notes, data: parsed.data });
+      const input = { id, name, notes, data: parsed.data };
+      const r = mode === "active" ? await reviseActiveRateCardAction(input) : await updateDraftAction(input);
       if (!r.ok) {
         const errs: Record<string, string> = {};
         for (const [k, v] of Object.entries(r.fieldErrors ?? {})) {
@@ -71,8 +82,13 @@ export function RateCardEditor({
         setFormError(r.error);
         return;
       }
-      toast.success(`Saved (${r.data.changed} value(s) changed)`);
-      router.push(`/rates/${id}`);
+      const next = "version" in r.data ? r.data : null;
+      toast.success(
+        next && next.version !== version
+          ? `v${next.version} is now active (${next.changed} value(s) changed)`
+          : `Saved (${r.data.changed} value(s) changed)`,
+      );
+      router.push(`/rates/${next ? next.id : id}`);
       router.refresh();
     });
   }
@@ -104,7 +120,7 @@ export function RateCardEditor({
         </Button>
         <Button onClick={save} disabled={pending}>
           <SaveIcon />
-          {pending ? "Saving…" : "Save draft"}
+          {pending ? "Saving…" : mode === "active" ? "Save & activate as new version" : "Save draft"}
         </Button>
       </div>
     </div>

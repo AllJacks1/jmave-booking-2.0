@@ -179,7 +179,7 @@ export function QuoteEditor(props: Props) {
 
   const makeFormal = () =>
     run("formal", async () => {
-      const r = await saveDraftAction({ id: null, form: { ...getValues(), clientName: "", repeat: "auto" } });
+      const r = await saveDraftAction({ id: null, form: { ...getValues(), clientName: "", repeat: "auto", withReservationFee: true } });
       if (!r.ok) return void toast.error(r.error);
       router.push(`/quotes/${r.data.id}`);
     });
@@ -438,6 +438,7 @@ export function QuoteEditor(props: Props) {
                 {mode === "formal" ? <PesoField control={control} name="pickupFee" label="Pick-up fee (₱)" emptyAs={0} /> : null}
                 <div className="flex flex-col gap-3 sm:col-span-2">
                   <SwitchField control={control} name="withCdw" label="With CDW" />
+                  {mode === "quick" ? <SwitchField control={control} name="withReservationFee" label={`Reservation fee (${fmtPeso(values.reservationFee ?? 0)})`} /> : null}
                   {mode === "formal" ? (
                     <>
                       <SwitchField control={control} name="includeFuel" label="Include estimated fuel" />
@@ -496,8 +497,15 @@ export function QuoteEditor(props: Props) {
                 <CardTitle>Payment</CardTitle>
               </CardHeader>
               <CardContent className="grid gap-4 sm:grid-cols-2">
-                <PesoField control={control} name="reservationFee" label="Reservation fee (₱)" emptyAs={0} />
-                <Choice control={control} name="reservationMethod" label="Reservation paid by" options={METHODS} />
+                <div className="sm:col-span-2">
+                  <SwitchField control={control} name="withReservationFee" label="Ask for a reservation fee" />
+                </div>
+                {values.withReservationFee !== false ? (
+                  <>
+                    <PesoField control={control} name="reservationFee" label="Reservation fee (₱)" emptyAs={0} />
+                    <Choice control={control} name="reservationMethod" label="Reservation paid by" options={METHODS} />
+                  </>
+                ) : null}
                 <Choice control={control} name="rentalMethod" label="Rental paid by" options={METHODS} />
                 {sd ? (
                   <>
@@ -797,7 +805,7 @@ export function PricePanel({
                   <TableCell className="text-right font-normal tabular-nums">{fmtPeso(r.payable.deposit)}</TableCell>
                 </TableRow>
               ) : null}
-              {(sdPayable(doc) ?? []).filter((t) => t.label === "Balance on release" || t.label === "Total contract value").map((t) => (
+              {(sdPayable(doc) ?? []).filter((t) => t.label === "Reservation fee (today)" || t.label === "Balance on release" || t.label === "Total contract value").map((t) => (
                 <TableRow key={t.label}>
                   <TableCell className="font-normal text-muted-foreground">{t.label}</TableCell>
                   <TableCell className="text-right font-normal tabular-nums">{fmtPeso(t.amount)}</TableCell>

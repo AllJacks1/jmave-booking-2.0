@@ -8,9 +8,11 @@ import {
   fmtPhone,
   pdfFileName,
   quoteText,
+  sdPayable,
   vehicleLabel,
   type QuoteDoc,
 } from "./document";
+import { newQuoteForm } from "./defaults";
 import { priceQuote } from "./engine";
 import { SD2_FORM, WD1_FORM } from "./fixtures";
 import { quoteFormSchema } from "./schema";
@@ -113,6 +115,26 @@ describe("form → engine mapping", () => {
     expect(priceQuote(form, ctx).clientIsRepeat).toBe(false);
     expect(priceQuote(form, { ...ctx, client: { firstRentalAt: new Date(), clientType: "individual" } }).clientIsRepeat).toBe(true);
     expect(priceQuote(quoteFormSchema.parse({ ...SD2_FORM, repeat: "repeat" }), ctx).result.discounts).toEqual([]);
+  });
+
+  it("reservation fee switch: off asks for no RF and moves it into the balance on release", () => {
+    const on = doc(SD2_FORM).result;
+    const off = doc({ ...SD2_FORM, withReservationFee: false }).result;
+    if (on.service !== "self_drive" || off.service !== "self_drive") throw new Error("self-drive expected");
+    expect(on.payable.reservationFee).toBe(50000);
+    expect(off.payable.reservationFee).toBe(0);
+    expect(off.total).toBe(on.total);
+    expect(off.payable.totalContractValue).toBe(on.payable.totalContractValue);
+    expect(off.payable.balanceOnRelease).toBe(on.payable.balanceOnRelease + 50000);
+    expect(sdPayable({ result: off })!.map((r) => r.label)).not.toContain("Reservation fee (today)");
+  });
+
+  it("quick quotations default to repeat client and no reservation fee; formal keeps RF on", () => {
+    const fuel = { gasoline: 6000, premium: 6500, diesel: 5800 };
+    const quick = newQuoteForm("quick", fuel);
+    expect(quick).toMatchObject({ repeat: "repeat", withReservationFee: false });
+    expect(newQuoteForm("formal", fuel)).toMatchObject({ repeat: "auto", withReservationFee: true });
+    expect(quoteFormSchema.parse({ ...SD2_FORM, withReservationFee: undefined }).withReservationFee).toBe(true);
   });
 
   it("vehicle body type and fuel win over the form", () => {

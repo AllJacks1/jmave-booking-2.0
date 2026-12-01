@@ -73,6 +73,8 @@ export const quoteFormSchema = z.object({
   // Shared
   oneWayDistanceKm: z.number().min(0, "Cannot be negative").max(5_000).default(0),
   fuelPrices: z.object({ gasoline: centavos, premium: centavos, diesel: centavos }),
+  /** Off = no reservation fee asked (quick estimates default to off). */
+  withReservationFee: z.boolean().default(true),
   reservationFee: centavos.default(50_000),
   rentalMethod: method,
   reservationMethod: method,
