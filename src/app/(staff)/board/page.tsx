@@ -107,7 +107,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
                       <td className="py-2 pl-6 text-muted-foreground tabular-nums">{i + 1}</td>
                       <td className="py-2">
                         <p className="font-medium">{r.vehicle.displayName}</p>
-                        {r.vehicle.plate ? <p className="text-xs text-muted-foreground">{r.vehicle.plate}</p> : null}
+                        {r.vehicle.plate ? <p className="code-id text-xs text-muted-foreground">{r.vehicle.plate}</p> : null}
                       </td>
                       <td className="py-2">{clientCell(r)}</td>
                       <td className="py-2">{r.booking?.destination ?? (r.block ? r.block.reason : "—")}</td>
@@ -136,7 +136,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
                         <span className="mr-1 text-muted-foreground tabular-nums">{i + 1}.</span>
                         {r.vehicle.displayName}
                       </p>
-                      {r.vehicle.plate ? <p className="text-xs text-muted-foreground">{r.vehicle.plate}</p> : null}
+                      {r.vehicle.plate ? <p className="code-id text-xs text-muted-foreground">{r.vehicle.plate}</p> : null}
                     </div>
                     <Statuses row={r} />
                   </div>
@@ -217,7 +217,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
                       {t.vehicle?.plate ? ` (${t.vehicle.plate})` : ""}
                     </span>
                     <span className="text-muted-foreground">
-                      {t.driverName ?? <span className="text-amber-700 dark:text-amber-400">Waiting driver…</span>} · {fmtTime(t.startAt)}–{fmtTime(t.endAt)}
+                      {t.driverName ?? <span className="text-warning">Waiting driver…</span>} · {fmtTime(t.startAt)}–{fmtTime(t.endAt)}
                     </span>
                   </li>
                 ))}
@@ -336,7 +336,7 @@ function clientCell(r: VehicleDay) {
 function balanceCell(b: BoardBooking | null) {
   if (!b || b.balance === undefined) return "—";
   return (
-    <span className={b.balance > 0 ? "text-amber-700 dark:text-amber-400" : undefined}>
+    <span className={b.balance > 0 ? "text-warning" : undefined}>
       {fmtPeso(b.balance)}
       {b.depositHeld ? <span className="block text-xs text-muted-foreground">Deposit {fmtPeso(b.depositHeld)}</span> : null}
     </span>
@@ -384,7 +384,7 @@ function EventChip({ e }: { e: TimelineEvent }) {
     >
       <span className="font-semibold">{[e.kind, ...e.codes].join(" ")}</span>
       <span className="tabular-nums">{fmtTime(e.plannedAt)}</span>
-      {e.actualAt ? <span className="tabular-nums text-emerald-700 dark:text-emerald-400">✓ {fmtTime(e.actualAt)}</span> : null}
+      {e.actualAt ? <span className="tabular-nums text-positive">✓ {fmtTime(e.actualAt)}</span> : null}
       {e.kind === "EXT" && e.newEndAt ? <span className="tabular-nums">→ {fmtTime(e.newEndAt)}</span> : null}
       <span className="text-muted-foreground">{e.label.split(" - ").slice(1).join(" - ")}</span>
     </span>

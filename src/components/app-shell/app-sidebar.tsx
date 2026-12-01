@@ -19,6 +19,7 @@ import {
   TagsIcon,
   UsersIcon,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -69,14 +70,12 @@ export function AppSidebar({ items, badges = {} }: { items: NavItem[]; badges?: 
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
+            <SidebarMenuButton size="lg" asChild className="hover:bg-transparent">
               <Link href="/">
-                <span className="flex aspect-square size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                  <CarFrontIcon className="size-4" />
-                </span>
-                <span className="flex flex-col leading-tight">
-                  <span className="font-semibold">J-MaVe Cars</span>
-                  <span className="text-xs text-muted-foreground">Booking</span>
+                <Image src="/brand/jmave-pin.png" alt="" width={32} height={42} className="h-9 w-auto shrink-0" priority />
+                <span className="flex flex-col leading-none">
+                  <span className="font-display text-xl tracking-wide">J-MAVE CARS</span>
+                  <span className="label-caps mt-0.5 text-sidebar-muted">Booking</span>
                 </span>
               </Link>
             </SidebarMenuButton>

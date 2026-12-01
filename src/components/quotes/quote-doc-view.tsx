@@ -3,7 +3,10 @@
  * (docs/reference/quote-documents.md); renders only `QuoteDoc` fields, which
  * hold no internal data.
  */
+import Image from "next/image";
+import { LessTag, Money as Amount } from "@/components/money";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import { PRICING_BASIS_LABELS, SERVICE_AREA_LABELS, SERVICE_LABELS, WD_PACKAGE_LABELS } from "@/lib/pricing";
 import {
   durationText,
@@ -36,8 +39,8 @@ import type { ReactNode } from "react";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-xs font-semibold tracking-wide text-primary uppercase">{title}</h2>
+    <section className="flex flex-col gap-3 border-t-2 border-rule pt-2.5">
+      <h2 className="label-caps text-foreground">{title}</h2>
       {children}
     </section>
   );
@@ -48,23 +51,48 @@ function Grid({ items }: { items: [string, ReactNode][] }) {
     <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
       {items.map(([k, v]) => (
         <div key={k} className="min-w-0">
-          <dt className="text-xs text-muted-foreground uppercase">{k}</dt>
-          <dd className="font-medium break-words">{v === null || v === undefined || v === "" ? "—" : v}</dd>
+          <dt className="label-caps text-muted-foreground">{k}</dt>
+          <dd className="font-semibold break-words">{v === null || v === undefined || v === "" ? "—" : v}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-function Money({ rows }: { rows: Totals }) {
+/** Rows staff read aloud besides the totals: one size step above the fee lines. */
+const MEDIUM = new Set(["Refundable security deposit", "Balance on release"]);
+
+/** Totals block. `field` puts the named row on the yellow field (what the client pays in full). */
+function Money({ rows, field }: { rows: Totals; field?: string }) {
   return (
-    <dl className="ml-auto flex w-full max-w-sm flex-col gap-1">
-      {rows.map((t) => (
-        <div key={t.label} className={`flex justify-between gap-4 ${t.strong ? "text-base font-semibold" : "text-sm"}`}>
-          <dt>{t.label}</dt>
-          <dd className="tabular-nums">{fmtPeso(t.amount)}</dd>
-        </div>
-      ))}
+    <dl className="ml-auto flex w-full max-w-md flex-col">
+      {rows.map((t) =>
+        t.label === field ? (
+          <div
+            key={t.label}
+            className="mt-2 flex items-baseline justify-between gap-4 bg-brand px-3 py-3 text-brand-foreground"
+            data-testid="doc-payable"
+          >
+            <dt className="text-base font-bold">{t.label}</dt>
+            <dd className="font-display text-3xl leading-none">
+              <Amount centavos={t.amount} />
+            </dd>
+          </div>
+        ) : (
+          <div
+            key={t.label}
+            className={cn(
+              "flex items-baseline justify-between gap-4 border-t border-border px-3 py-1.5",
+              t.strong ? "border-t-2 border-rule text-xl font-bold" : MEDIUM.has(t.label) ? "text-lg font-bold" : "text-sm",
+            )}
+          >
+            <dt>{t.label}</dt>
+            <dd>
+              <Amount centavos={t.amount} />
+            </dd>
+          </div>
+        ),
+      )}
     </dl>
   );
 }
@@ -75,21 +103,24 @@ function Lines({ doc }: { doc: QuoteDoc }) {
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b text-left text-xs text-muted-foreground uppercase">
-            <th className="py-1.5 pr-2 font-normal">Item</th>
-            <th className="hidden py-1.5 pr-2 font-normal sm:table-cell">Remarks</th>
-            <th className="py-1.5 text-right font-normal">Amount</th>
+          <tr className="border-b border-rule text-left text-muted-foreground">
+            <th className="label-caps py-1.5 pr-2">Item</th>
+            <th className="label-caps hidden py-1.5 pr-2 sm:table-cell">Remarks</th>
+            <th className="label-caps py-1.5 text-right">Amount</th>
           </tr>
         </thead>
         <tbody>
           {[...r.lines, ...r.discounts].map((l, i) => (
-            <tr key={`${l.code}-${i}`} className="border-b align-top" data-testid="quote-line">
-              <td className="py-1.5 pr-2">
+            <tr key={`${l.code}-${i}`} className={cn("border-b align-top", l.amount < 0 && "bg-negative-soft/60")} data-testid="quote-line">
+              <td className="py-2 pr-2 font-medium">
+                {l.amount < 0 ? <LessTag /> : null}
                 {printedLabel(l, doc)}
                 {l.remark ? <div className="text-xs text-muted-foreground sm:hidden">{l.remark}</div> : null}
               </td>
-              <td className="hidden py-1.5 pr-2 text-xs text-muted-foreground sm:table-cell">{l.remark}</td>
-              <td className="py-1.5 text-right tabular-nums">{fmtPeso(l.amount)}</td>
+              <td className="hidden py-2 pr-2 text-xs text-muted-foreground sm:table-cell">{l.remark}</td>
+              <td className="py-2 text-right font-semibold">
+                <Amount centavos={l.amount} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -117,9 +148,12 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
   const hours = validityHours(doc);
 
   return (
-    <article className="mx-auto flex w-full max-w-3xl flex-col gap-6 rounded-lg border bg-card p-5 text-card-foreground sm:p-8" data-testid="quote-doc">
-      <header className="flex flex-col justify-between gap-3 border-b-2 border-primary pb-4 sm:flex-row">
-        <p className="text-2xl font-bold text-primary">{b.name}</p>
+    <article className="mx-auto flex w-full max-w-3xl flex-col gap-6 rounded-md bg-card p-5 text-card-foreground ring-1 ring-border sm:p-8" data-testid="quote-doc">
+      <header className="flex flex-col justify-between gap-3 border-b-4 border-brand pb-4 sm:flex-row">
+        <div className="flex items-center gap-3">
+          <Image src="/brand/jmave-pin.png" alt="" width={32} height={42} className="h-10 w-auto" />
+          <p className="font-display text-3xl leading-none uppercase">{b.name}</p>
+        </div>
         <div className="text-sm text-muted-foreground sm:text-right">
           <p>{b.address}</p>
           <p>
@@ -130,23 +164,23 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
       </header>
 
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="text-xl font-semibold">{title}</h1>
-        <p className="font-semibold text-primary" data-testid="quote-number">
+        <h1 className="text-lg font-bold">{title}</h1>
+        <p className="code-id font-display text-2xl leading-none" data-testid="quote-number">
           {doc.number ?? "ESTIMATE"}
         </p>
       </div>
-      <div className="grid gap-3 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-3">
+      <div className="grid gap-3 rounded-sm bg-muted p-3 text-sm sm:grid-cols-3">
         <div>
-          <p className="text-xs text-muted-foreground uppercase">Issued</p>
-          <p className="font-medium">{doc.issuedAt ? fmtDateTime(doc.issuedAt) : "—"}</p>
+          <p className="label-caps text-muted-foreground">Issued</p>
+          <p className="font-semibold">{doc.issuedAt ? fmtDateTime(doc.issuedAt) : "—"}</p>
         </div>
         <div>
-          <p className="text-xs text-muted-foreground uppercase">Valid until</p>
-          <p className="font-medium">{doc.validUntil ? fmtDateTime(doc.validUntil) : "—"}</p>
+          <p className="label-caps text-muted-foreground">Valid until</p>
+          <p className="font-semibold">{doc.validUntil ? fmtDateTime(doc.validUntil) : "—"}</p>
         </div>
         <div>
-          <p className="text-xs text-muted-foreground uppercase">Booking consultant</p>
-          <p className="font-medium">{doc.consultantName ?? "—"}</p>
+          <p className="label-caps text-muted-foreground">Booking consultant</p>
+          <p className="font-semibold">{doc.consultantName ?? "—"}</p>
         </div>
       </div>
 
@@ -167,10 +201,13 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
           </Section>
           <Section title="Charges">
             <Lines doc={doc} />
-            <Money rows={[{ label: "Subtotal", amount: r.subtotal }, ...totalsFor(doc).filter((t) => t.label !== "Subtotal" && t.label !== "Sub total")]} />
+            <Money
+              rows={[{ label: "Subtotal", amount: r.subtotal }, ...totalsFor(doc).filter((t) => t.label !== "Subtotal" && t.label !== "Sub total")]}
+              field={r.service === "self_drive" ? "Rental total" : "Grand total"}
+            />
           </Section>
           {r.service === "self_drive" && r.payable.deposit ? <p className="text-sm">Refundable security deposit upon release: {fmtPeso(r.payable.deposit)}</p> : null}
-          <p className="border-l-4 border-primary pl-3 text-sm">{ESTIMATE_NOTE}</p>
+          <p className="rounded-sm bg-brand-soft px-3 py-2 text-sm">{ESTIMATE_NOTE}</p>
         </>
       ) : r.service === "self_drive" ? (
         <>
@@ -228,7 +265,7 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
           ) : null}
           <Section title="Amounts payable">
             <p className="text-sm text-muted-foreground">{PAYABLE_NOTE}</p>
-            <Money rows={sdPayable(doc) ?? []} />
+            <Money rows={sdPayable(doc) ?? []} field="Total contract value" />
           </Section>
           <Section title="Booking information">
             <Bullets items={sdBookingInfo(hours)} />
@@ -284,7 +321,7 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
           </Section>
           <Section title="Charges">
             <Lines doc={doc} />
-            <Money rows={totalsFor(doc)} />
+            <Money rows={totalsFor(doc)} field="Grand total" />
           </Section>
           <Section title="Supplemental charges (not included in the total)">
             <Grid

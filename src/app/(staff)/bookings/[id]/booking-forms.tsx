@@ -338,7 +338,7 @@ export function DriverAssign({
         <CardDescription>{current ? current.name : "Waiting driver…"}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
-        {clash.length ? <p className="text-amber-700 dark:text-amber-400">Overlaps {clash.join(", ")}{overrideReason ? ` (override: ${overrideReason})` : ""}</p> : null}
+        {clash.length ? <p className="text-warning">Overlaps {clash.join(", ")}{overrideReason ? ` (override: ${overrideReason})` : ""}</p> : null}
         {editable ? (
           <>
             <select aria-label="Driver" className={selectClass} value={driverId} onChange={(e) => setDriverId(e.target.value)}>

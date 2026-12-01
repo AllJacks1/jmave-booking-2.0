@@ -2,7 +2,7 @@
 
 import { ClipboardCopyIcon, FileDownIcon, FileTextIcon, Loader2Icon, SaveIcon, SendIcon, TriangleAlertIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type Control, type FieldPath } from "react-hook-form";
 import { toast } from "sonner";
 import { NumberField, PesoField, SwitchField, TextareaField, TextField } from "@/components/form-fields";
@@ -14,7 +14,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableFooter, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
   BODY_CATEGORIES,
@@ -32,11 +31,13 @@ import {
   WD_PACKAGE_LABELS,
   type BodyType,
 } from "@/lib/pricing";
-import { fmtPeso, printedLabel, quoteText, sdPayable, totalsFor, type QuoteDoc } from "@/lib/quotes/document";
+import { durationText, fmtDayDate, fmtPeso, fmtTime, quoteText, type QuoteDoc } from "@/lib/quotes/document";
 import type { QuoteFormInput } from "@/lib/quotes/schema";
 import type { PricePreview } from "@/lib/quotes/service";
 import { cn } from "@/lib/utils";
 import { AvailabilityNote } from "@/components/bookings/availability-note";
+import { Money } from "@/components/money";
+import { PriceLadder, ServiceBand, SheetFacts, type SheetFact } from "@/components/quotes/price-sheet";
 import { issueQuotationAction, previewPriceAction, saveDraftAction, saveQuickAction } from "./actions";
 import { ClientPicker, type PickedClient } from "./client-picker";
 
@@ -232,7 +233,7 @@ export function QuoteEditor(props: Props) {
   const sd = service === "self_drive";
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="grid gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_420px] lg:pb-0">
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()} noValidate>
         {props.revisedFromNumber ? (
           <Alert>
@@ -248,7 +249,7 @@ export function QuoteEditor(props: Props) {
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2 sm:col-span-2">
               <Label>Service</Label>
-              <div className="inline-flex w-fit rounded-md border p-0.5" role="radiogroup" aria-label="Service">
+              <div className="grid grid-cols-2 sm:max-w-md" role="radiogroup" aria-label="Service">
                 {(["self_drive", "with_driver"] as const).map((s) => (
                   <button
                     key={s}
@@ -257,8 +258,13 @@ export function QuoteEditor(props: Props) {
                     aria-checked={service === s}
                     onClick={() => setValue("service", s)}
                     className={cn(
-                      "rounded px-3 py-1.5 text-sm",
-                      service === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                      "relative h-11 border-2 px-3 font-display text-lg tracking-wide uppercase outline-none first:rounded-l-md last:rounded-r-md focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                      service === s
+                        ? s === "self_drive"
+                          ? "z-[1] border-rule bg-brand text-brand-foreground"
+                          : "z-[1] border-rule bg-ink text-ink-foreground"
+                        : "border-input bg-card text-muted-foreground hover:text-foreground",
+                      s === "with_driver" && "-ml-0.5",
                     )}
                   >
                     {s === "self_drive" ? "Self-Drive" : "With Driver"}
@@ -547,12 +553,12 @@ export function QuoteEditor(props: Props) {
       </form>
 
       <div className="flex flex-col gap-4 lg:sticky lg:top-18 lg:h-fit">
-        <PricePanel preview={preview} error={previewError} pricing={pricing} sd={sd} />
+        <PricePanel preview={preview} error={previewError} pricing={pricing} sd={sd} estimate={mode === "quick"} />
         <Card>
           <CardContent className="flex flex-col gap-2">
             {mode === "quick" ? (
               <>
-                <Button type="button" onClick={downloadPdf} disabled={!preview?.result || !!busy}>
+                <Button type="button" size="lg" onClick={downloadPdf} disabled={!preview?.result || !!busy}>
                   {busy === "pdf" ? <Loader2Icon className="animate-spin" /> : <FileDownIcon />}
                   Download PDF
                 </Button>
@@ -576,6 +582,7 @@ export function QuoteEditor(props: Props) {
               <>
                 <Button
                   type="button"
+                  size="lg"
                   onClick={() => (blacklisted ? setOverrideOpen(true) : issue())}
                   disabled={!preview?.result || !client || !!busy || (blacklisted && !canOverrideBlacklist)}
                 >
@@ -591,6 +598,8 @@ export function QuoteEditor(props: Props) {
           </CardContent>
         </Card>
       </div>
+
+      {preview?.result ? <MobileTotal result={preview.result} /> : null}
 
       <OverrideDialog open={overrideOpen} onOpenChange={setOverrideOpen} busy={busy === "issue"} onConfirm={(reason) => issue(reason)} />
     </div>
@@ -739,85 +748,100 @@ function Choice({
   );
 }
 
+/** Phone: the amount that matters stays on screen while the form scrolls. */
+function MobileTotal({ result: r }: { result: NonNullable<PricePreview["result"]> }) {
+  const sd = r.service === "self_drive";
+  return (
+    <div
+      className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t-2 border-rule bg-brand px-4 py-3 text-brand-foreground lg:hidden"
+      data-testid="mobile-total"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-bold">
+          {sd ? "Self-Drive" : "With Driver"} · {durationText({ result: r } as Pick<QuoteDoc, "result">)}
+        </p>
+        <p className="text-xs font-medium">{sd ? "Total contract value" : "Grand total"}</p>
+        <Money centavos={sd ? r.payable.totalContractValue : r.grandTotal} className="font-display text-2xl leading-none" />
+      </div>
+      <a href="#price-panel" className="rounded-md border-2 border-rule px-3 py-2 text-sm font-bold">
+        Breakdown
+      </a>
+    </div>
+  );
+}
+
+function factsFor(preview: PricePreview, r: NonNullable<PricePreview["result"]>): SheetFact[] {
+  const sd = r.service === "self_drive";
+  const when = (iso: string | null) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return `${fmtDayDate(d)}, ${fmtTime(d)}`;
+  };
+  const facts: SheetFact[] = [{ label: "Car", value: preview.vehicleLabel ?? "—", emphasis: true }];
+  facts.push({ label: sd ? "Release" : "Pick-up", value: when(preview.startAt) });
+  facts.push({ label: sd ? "Return" : "End", value: when(preview.endAt) });
+  facts.push({ label: "Duration", value: durationText({ result: r } as Pick<QuoteDoc, "result">) });
+  if (sd) {
+    facts.push({
+      label: "Client",
+      value: preview.clientIsRepeat === false ? "New client · 5% discount" : preview.clientIsRepeat ? "Repeat client · no discount" : "—",
+    });
+  } else {
+    facts.push({ label: "Package", value: `${r.hoursTier}h${r.isHoliday ? " · Holiday rate" : ""}` });
+  }
+  return facts;
+}
+
 export function PricePanel({
   preview,
   error,
   pricing,
   sd,
+  estimate,
 }: {
   preview: PricePreview | null;
   error: string | null;
   pricing: boolean;
   sd: boolean;
+  estimate?: boolean;
 }) {
   const r = preview?.result ?? null;
-  const doc = useMemo(() => (r ? ({ result: r } as Pick<QuoteDoc, "result">) : null), [r]);
   return (
-    <Card data-testid="price-panel">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Price
-          {pricing ? <Loader2Icon className="size-4 animate-spin text-muted-foreground" aria-label="Pricing" /> : null}
-          {r?.service === "with_driver" ? (
-            <Badge variant="secondary">
-              {r.hoursTier}h · {(r.contractMinutes / 60).toFixed(1).replace(/\.0$/, "")}h contract{r.isHoliday ? " · Holiday" : ""}
-            </Badge>
+    <section
+      id="price-panel"
+      aria-label="Price"
+      aria-busy={pricing}
+      className="scroll-mt-20 overflow-hidden rounded-md bg-card ring-1 ring-border"
+      data-testid="price-panel"
+    >
+      <ServiceBand service={r?.service ?? (sd ? "self_drive" : "with_driver")}>
+        {pricing ? <Loader2Icon className="size-4 animate-spin" aria-label="Pricing" /> : null}
+        <span>{estimate ? "Estimate" : "Quotation"}</span>
+      </ServiceBand>
+      {r && preview ? <SheetFacts facts={factsFor(preview, r)} /> : null}
+      {error || r?.warnings.length ? (
+        <div className="flex flex-col gap-2 border-b border-border px-5 py-3">
+          {error ? (
+            <p className="flex items-start gap-2 text-sm font-medium text-negative" role="alert">
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              {error}
+            </p>
           ) : null}
-          {preview?.clientIsRepeat === false && sd ? <Badge variant="outline">New client</Badge> : null}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {error ? (
-          <p className="flex items-center gap-2 text-sm text-destructive" role="alert">
-            <TriangleAlertIcon className="size-4 shrink-0" />
-            {error}
-          </p>
-        ) : null}
-        {r?.warnings.map((w) => (
-          <p key={w} className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
-            <TriangleAlertIcon className="size-4 shrink-0" />
-            {w}
-          </p>
-        ))}
-        {r && doc ? (
-          <Table className="text-sm">
-            <TableBody>
-              {[...r.lines, ...r.discounts].map((l, i) => (
-                <TableRow key={`${l.code}-${i}`}>
-                  <TableCell className="whitespace-normal">
-                    {printedLabel(l, doc)}
-                    {l.remark ? <div className="text-xs text-muted-foreground">{l.remark}</div> : null}
-                  </TableCell>
-                  <TableCell className="text-right align-top tabular-nums">{fmtPeso(l.amount)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              {totalsFor(doc).map((t) => (
-                <TableRow key={t.label}>
-                  <TableCell className={t.strong ? "font-semibold" : "font-normal text-muted-foreground"}>{t.label}</TableCell>
-                  <TableCell className={cn("text-right tabular-nums", t.strong ? "font-semibold" : "font-normal")}>{fmtPeso(t.amount)}</TableCell>
-                </TableRow>
-              ))}
-              {r.service === "self_drive" && r.payable.deposit ? (
-                <TableRow>
-                  <TableCell className="font-normal text-muted-foreground">Refundable deposit</TableCell>
-                  <TableCell className="text-right font-normal tabular-nums">{fmtPeso(r.payable.deposit)}</TableCell>
-                </TableRow>
-              ) : null}
-              {(sdPayable(doc) ?? []).filter((t) => t.label === "Reservation fee (today)" || t.label === "Balance on release" || t.label === "Total contract value").map((t) => (
-                <TableRow key={t.label}>
-                  <TableCell className="font-normal text-muted-foreground">{t.label}</TableCell>
-                  <TableCell className="text-right font-normal tabular-nums">{fmtPeso(t.amount)}</TableCell>
-                </TableRow>
-              ))}
-            </TableFooter>
-          </Table>
-        ) : !error ? (
-          <p className="text-sm text-muted-foreground">Fill in the trip to see the price.</p>
-        ) : null}
-      </CardContent>
-    </Card>
+          {r?.warnings.map((w) => (
+            <p key={w} className="flex items-start gap-2 text-sm font-medium text-warning">
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              {w}
+            </p>
+          ))}
+        </div>
+      ) : null}
+      {r ? (
+        <div className={cn("transition-opacity", pricing && "opacity-60")}>
+          <PriceLadder result={r} />
+        </div>
+      ) : !error ? (
+        <p className="px-5 py-6 text-sm text-muted-foreground">Fill in the car and dates to see the price.</p>
+      ) : null}
+    </section>
   );
 }
-

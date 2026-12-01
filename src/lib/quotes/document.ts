@@ -95,6 +95,13 @@ export function fmtDate(d: Date): string {
   return `${MONTHS[p.month - 1]} ${p.day}, ${p.year}`;
 }
 
+const weekdayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", weekday: "short" });
+
+/** `Fri, Dec 4, 2026` (Manila). The weekday helps staff catch a wrong date. */
+export function fmtDayDate(d: Date): string {
+  return `${weekdayFmt.format(d)}, ${fmtDate(d)}`;
+}
+
 /** `Nov 24, 2026 11:30 AM` */
 export function fmtDateTime(d: Date): string {
   return `${fmtDate(d)} ${fmtTime(d)}`;

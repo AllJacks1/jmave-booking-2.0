@@ -192,7 +192,7 @@ export function CheckInForm({ mode, bookingId, backHref, defaults, address, refe
               </div>
             ))}
             {current.warnings.map((w) => (
-              <p key={w} className="text-amber-700 dark:text-amber-400">
+              <p key={w} className="text-warning">
                 {w}
               </p>
             ))}

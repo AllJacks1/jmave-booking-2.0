@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { SERVICE_LABELS, type BodyType, type Category } from "@/lib/pricing";
-import { bodyLabel, fmtDateTime, fmtPeso, fmtShortDateTime, type EffectiveStatus } from "@/lib/quotes/document";
+import { type BodyType, type Category } from "@/lib/pricing";
+import { bodyLabel, fmtDateTime, fmtShortDateTime, type EffectiveStatus } from "@/lib/quotes/document";
+import { Money } from "@/components/money";
+import { ServiceTag } from "./service-tag";
 import { QuoteStatusBadge } from "./status-badge";
 
 export type QuoteTableRow = {
@@ -30,15 +32,16 @@ export function QuoteTable({
   showValidity?: boolean;
 }) {
   return (
+    <div>
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Quotation</TableHead>
+          <TableHead className="pl-4">Quotation</TableHead>
           <TableHead>Client</TableHead>
           <TableHead className="hidden md:table-cell">Service · vehicle</TableHead>
           <TableHead className="hidden lg:table-cell">{showValidity ? "Valid until" : "Start"}</TableHead>
           <TableHead className="hidden sm:table-cell">Consultant</TableHead>
-          <TableHead className="text-right">Total</TableHead>
+          <TableHead className="pr-4 text-right">Total</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -51,9 +54,9 @@ export function QuoteTable({
         ) : null}
         {rows.map((q) => (
           <TableRow key={q.id} data-testid="quote-row">
-            <TableCell>
+            <TableCell className="pl-4">
               <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/quotes/${q.id}`} className="font-medium underline-offset-4 hover:underline">
+                <Link href={`/quotes/${q.id}`} className="code-id text-[0.9375rem] underline-offset-4 hover:underline">
                   {q.number ?? (q.kind === "quick" ? "Estimate" : "Draft")}
                 </Link>
                 <QuoteStatusBadge status={q.effective} kind={q.kind} />
@@ -62,8 +65,10 @@ export function QuoteTable({
             </TableCell>
             <TableCell className="max-w-48 truncate">{q.clientName ?? "—"}</TableCell>
             <TableCell className="hidden md:table-cell">
-              {SERVICE_LABELS[q.service]}
-              {q.bodyType ? ` · ${bodyLabel(q.bodyType, (q.category as Category | null) ?? null)}` : ""}
+              <span className="flex items-center gap-2">
+                <ServiceTag service={q.service} />
+                {q.bodyType ? bodyLabel(q.bodyType, (q.category as Category | null) ?? null) : ""}
+              </span>
             </TableCell>
             <TableCell className="hidden whitespace-nowrap lg:table-cell">
               {showValidity
@@ -75,10 +80,11 @@ export function QuoteTable({
                   : "—"}
             </TableCell>
             <TableCell className="hidden sm:table-cell">{q.consultantName ?? "—"}</TableCell>
-            <TableCell className="text-right tabular-nums">{q.totalCentavos === null ? "—" : fmtPeso(q.totalCentavos)}</TableCell>
+            <TableCell className="pr-4 text-right text-[0.9375rem] font-semibold">{q.totalCentavos === null ? "—" : <Money centavos={q.totalCentavos} />}</TableCell>
           </TableRow>
         ))}
       </TableBody>
     </Table>
+    </div>
   );
 }
