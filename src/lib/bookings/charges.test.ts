@@ -37,13 +37,22 @@ describe("charges from a quotation", () => {
     const r = priceQuote(quoteFormSchema.parse(WD1_FORM), ctx).result;
     if (r.service !== "with_driver") throw new Error("expected with-driver");
     expect(sum(chargesFromQuoteResult(r))).toBe(r.grandTotal);
-    const corp = priceQuote(quoteFormSchema.parse({ ...WD1_FORM, corporateMarkupPct: 10 }), {
+    const corp = priceQuote(quoteFormSchema.parse({ ...WD1_FORM, markupOn: true, markupPct: 10 }), {
       ...ctx,
       client: { firstRentalAt: null, clientType: "corporate" },
     }).result;
     if (corp.service !== "with_driver") throw new Error("expected with-driver");
     const rows = chargesFromQuoteResult(corp);
-    expect(rows.some((c) => c.code === "corporate_markup")).toBe(true);
+    expect(rows.some((c) => c.code === "markup")).toBe(true);
     expect(sum(rows)).toBe(corp.grandTotal);
+  });
+
+  it("With Driver: 2% withholding tax is a negative charge, so charges = amount payable", () => {
+    const r = priceQuote(quoteFormSchema.parse({ ...WD1_FORM, markupOn: true, markupPct: 10, withholdingTax: true }), ctx).result;
+    if (r.service !== "with_driver") throw new Error("expected with-driver");
+    const rows = chargesFromQuoteResult(r);
+    expect(rows.find((c) => c.code === "withholding_tax")?.amountCentavos).toBe(-r.withholdingTax);
+    expect(sum(rows)).toBe(r.amountPayable);
+    expect(r.amountPayable).toBe(r.grandTotal - r.withholdingTax);
   });
 });

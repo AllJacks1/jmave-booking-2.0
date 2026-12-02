@@ -29,7 +29,7 @@ import { redeemForConfirm, refundRedemption } from "@/lib/loyalty/ledger";
 import { can } from "@/lib/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
 import { effectiveStatus } from "@/lib/quotes/document";
-import type { QuoteResult } from "@/lib/quotes/engine";
+import { upgradeStoredResult } from "@/lib/quotes/engine";
 import { manilaToUtc } from "@/lib/time";
 import { bookingFieldsFromRequest } from "@/lib/public/quote-form";
 import { detailsSchema, searchSchema } from "@/lib/public/schema";
@@ -173,7 +173,7 @@ export const convertToBooking = defineAction({
       if (inq && inq.status !== "rejected") {
         await tx.update(inquiries).set({ status: "converted", reviewedBy: inq.reviewedBy ?? actor.id, reviewedAt: inq.reviewedAt ?? new Date() }).where(eq(inquiries.id, inq.id));
       }
-      const charges = q.imported ? chargesFromImported(imported) : chargesFromQuoteResult(q.result as QuoteResult);
+      const charges = q.imported ? chargesFromImported(imported) : chargesFromQuoteResult(upgradeStoredResult(q.result));
       if (charges.length) {
         await tx.insert(bookingCharges).values(charges.map((c) => ({ ...c, bookingId: b.id, createdBy: actor.id })));
       }

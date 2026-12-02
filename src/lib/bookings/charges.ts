@@ -33,7 +33,9 @@ export function chargesFromQuoteResult(result: QuoteResult): ChargeDraft[] {
   } else {
     if (result.terminalFees.rental) rows.push({ code: "terminal_fee_rental", label: "Terminal fee (card)", amountCentavos: result.terminalFees.rental });
     if (result.terminalFees.reservation) rows.push({ code: "terminal_fee_reservation", label: "Terminal fee, reservation (card)", amountCentavos: result.terminalFees.reservation });
-    if (result.corporateMarkup) rows.push({ code: "corporate_markup", label: "Corporate mark-up", amountCentavos: result.corporateMarkup });
+    if (result.markup) rows.push({ code: "markup", label: "Mark-up", amountCentavos: result.markup });
+    // The client withholds 2% and hands over BIR Form 2307 instead of cash.
+    if (result.withholdingTax) rows.push({ code: "withholding_tax", label: "Less 2% withholding tax", amountCentavos: -result.withholdingTax });
   }
   return rows.map((r, i) => ({ ...r, kind: "quoted", source: "quote", sortOrder: i }));
 }

@@ -22,6 +22,7 @@ import {
   type QuoteDoc,
   type Totals,
   wdClientTotals,
+  wdPayableLabel,
 } from "@/lib/quotes/document";
 import {
   CLOSING,
@@ -152,7 +153,7 @@ function EstimateBody({ doc }: { doc: QuoteDoc }) {
       </Section>
       <Section title="Charges">
         <ChargeTable rows={engineRows(doc)} />
-        <Ladder rows={ladder(totals, sd ? "Rental total" : "Grand total")} />
+        <Ladder rows={ladder(totals, sd ? "Rental total" : wdPayableLabel(doc))} />
       </Section>
       {sd && r.payable.deposit > 0 ? <Text style={{ marginBottom: 8 }}>Refundable security deposit upon release: {fmtPeso(r.payable.deposit)}</Text> : null}
       <Callout>{ESTIMATE_NOTE}</Callout>
@@ -312,7 +313,7 @@ function WithDriverBody({ doc }: { doc: QuoteDoc }) {
       </Pair>
       {/* Totals only, no charge lines: the old CLIENTS COPY WDRIVER showed none. */}
       <Section title="Total" keep>
-        <Ladder rows={ladder(wdClientTotals(doc), "Grand total")} />
+        <Ladder rows={ladder(wdClientTotals(doc), wdPayableLabel(doc))} />
       </Section>
       <Section title="Supplemental charges" right="Not included in the total" keep>
         <Fields

@@ -184,6 +184,28 @@ export function printedLabel(line: { code: string; label: string; remark: string
 
 export type Totals = { label: string; amount: number; strong?: boolean }[];
 
+/**
+ * With Driver mark-up is never shown to the client (decision 2026-12-02): it
+ * is folded into the rental line, the sub total and the total, so every
+ * client-facing sum still adds up. Idempotent; Self-Drive passes through.
+ */
+export function clientResult<R extends QuoteResult>(r: R): R {
+  if (r.service !== "with_driver" || !r.markup) return r;
+  const m = r.markup;
+  const i = Math.max(0, r.lines.findIndex((l) => l.code === "rental"));
+  const lines = r.lines.map((l, j) => (j === i ? { ...l, amount: l.amount + m, remark: "" } : l));
+  return { ...r, lines, subtotal: r.subtotal + m, total: r.total + m, markup: 0 };
+}
+
+export const WHT_LABEL = "Less 2% withholding tax";
+export const AMOUNT_PAYABLE_LABEL = "Amount payable";
+
+/** The highlighted With Driver total: the amount payable when 2% is withheld. */
+export function wdPayableLabel(doc: Pick<QuoteDoc, "result">): string {
+  const r = doc.result;
+  return r.service === "with_driver" && r.withholdingTax ? AMOUNT_PAYABLE_LABEL : "Grand total";
+}
+
 /** Totals block under the lines, per service (quote-documents.md §2.8, §3.6). */
 export function totalsFor(doc: Pick<QuoteDoc, "result">): Totals {
   const r = doc.result;
@@ -193,17 +215,22 @@ export function totalsFor(doc: Pick<QuoteDoc, "result">): Totals {
     out.push({ label: "Rental total", amount: r.total, strong: true });
     return out;
   }
-  const out: Totals = [{ label: "Sub total", amount: r.subtotal }];
-  if (r.terminalFees.rental) out.push({ label: `Terminal fee ${terminalFeePct(r.inputs)} (card)`, amount: r.terminalFees.rental });
-  if (r.terminalFees.reservation) out.push({ label: `Terminal fee ${terminalFeePct(r.inputs)} (reservation, card)`, amount: r.terminalFees.reservation });
-  if (r.corporateMarkup) out.push({ label: "Corporate mark-up", amount: r.corporateMarkup });
-  out.push({ label: "Grand total", amount: r.grandTotal, strong: true });
+  const c = clientResult(r);
+  const out: Totals = [{ label: "Sub total", amount: c.subtotal }];
+  if (c.terminalFees.rental) out.push({ label: `Terminal fee ${terminalFeePct(c.inputs)} (card)`, amount: c.terminalFees.rental });
+  if (c.terminalFees.reservation) out.push({ label: `Terminal fee ${terminalFeePct(c.inputs)} (reservation, card)`, amount: c.terminalFees.reservation });
+  out.push({ label: "Grand total", amount: c.grandTotal, strong: true });
+  if (c.withholdingTax) {
+    out.push({ label: WHT_LABEL, amount: -c.withholdingTax });
+    out.push({ label: AMOUNT_PAYABLE_LABEL, amount: c.amountPayable, strong: true });
+  }
   return out;
 }
 
 /**
  * With Driver client copy totals (old CLIENTS COPY WDRIVER): no charge lines,
- * only the sub total, any discount, fee or mark-up, and the grand total.
+ * only the sub total, any discount or card fee, the grand total, and the
+ * 2% withholding tax with the amount payable when the client withholds.
  */
 export function wdClientTotals(doc: Pick<QuoteDoc, "result">): Totals {
   const r = doc.result;
@@ -222,7 +249,8 @@ export function wdClientTotals(doc: Pick<QuoteDoc, "result">): Totals {
 export function wdDailyRate(doc: Pick<QuoteDoc, "result">): number | null {
   const r = doc.result;
   if (r.service !== "with_driver" || r.billingDays < 1) return null;
-  return r.subtotal % r.billingDays === 0 ? r.subtotal / r.billingDays : null;
+  const subtotal = clientResult(r).subtotal;
+  return subtotal % r.billingDays === 0 ? subtotal / r.billingDays : null;
 }
 
 /** One row of a printed charge breakdown. `amount` null = not charged. */

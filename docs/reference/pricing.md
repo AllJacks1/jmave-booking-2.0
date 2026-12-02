@@ -131,7 +131,8 @@ All amounts below are pesos for readability. The engine works in **integer centa
 | driverRateMode | `contract_rate` (default), `working_hour` |
 | event | `regular`, `holiday` (auto from holiday list on start date, overridable) |
 | clientType | `individual`, `corporate` |
-| corporateMarkupPct | number, only for corporate |
+| markupPct | number, 0 = none. Staff switch "Add mark-up" + % (any client type, owner 2026-12-02) |
+| withholdingTax | boolean. Staff switch "Less 2% withholding tax" (any client type) |
 | serviceArea | `mindanao`, `davao_region`, `within_davao_city` |
 | mealPerDay, accommodationPerDay | pesos, typed by staff. Suggested meal: 8h ₱100, 10h ₱200, 12h ₱200, 24h ₱300 |
 | fuelPrices, reservationFee, paymentMethods, discount | as Self-Drive |
@@ -216,8 +217,12 @@ Then:
 
 **Subtotal** = sum of 1–13. **Less discount** (typed). **Total** = subtotal − discount.
 **Terminal fees** per §1 on total and on reservation fee.
-**Corporate mark-up** = (total + terminal fees) × corporateMarkupPct, if corporate.
-**Grand total** = total + terminal fees + corporate mark-up.
+**Mark-up** = (total + terminal fees) × markupPct, for corporate **and** individual clients, only when the switch is on. Base = the grand total before mark-up (owner, 2026-12-02).
+**Grand total** = total + terminal fees + mark-up.
+**Withholding tax** = grand total × 2%, only when the switch is on. The client withholds it (BIR Form 2307), so it is a deduction, not a charge.
+**Amount payable** = grand total − withholding tax. Balance on release = amount payable − due today.
+
+The mark-up is never shown to the client: on every client-facing document it is folded into the rental line, the sub total and the total. Staff see it on the price sheet.
 
 ## 4. Rewards (Phase 3)
 

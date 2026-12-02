@@ -118,7 +118,10 @@ export const withDriverInputSchema = z.object({
   /** `auto` = holiday if the start date is in the holiday list. */
   event: z.enum(WD_EVENTS).default("auto"),
   clientType: z.enum(CLIENT_TYPES).default("individual"),
-  corporateMarkupBps: z.number().int().min(0).max(10_000).default(0),
+  /** Mark-up on the grand total before mark-up, any client type (0 = none). */
+  markupBps: z.number().int().min(0).max(10_000).default(0),
+  /** Client withholds 2% tax: shown as a deduction from the grand total. */
+  withholdingTax: z.boolean().default(false),
   serviceArea: z.enum(SERVICE_AREAS).default("davao_region"),
   mealPerDay: optionalCentavos,
   accommodationPerDay: optionalCentavos,

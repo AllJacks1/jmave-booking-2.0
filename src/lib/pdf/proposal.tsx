@@ -20,10 +20,13 @@ import {
   isDraft,
   printedLabel,
   sdPayable,
+  AMOUNT_PAYABLE_LABEL,
+  clientResult,
   totalsFor,
   type QuoteDoc,
   wdClientTotals,
   wdDailyRate,
+  WHT_LABEL,
 } from "@/lib/quotes/document";
 import type { ProposalDoc } from "@/lib/quotes/proposal";
 import {
@@ -187,7 +190,7 @@ function wdDayRows(doc: QuoteDoc): ChargeRow[] {
   if (daily === null) {
     const last = manilaToUtc(addDaysToKey(manilaDateKey(doc.startAt), days - 1), "12:00");
     const label = days === 1 ? fmtLongDate(doc.startAt) : `${fmtLongDate(doc.startAt)} – ${fmtLongDate(last)} (${days} days)`;
-    return [{ label, remark: basis, amount: r.subtotal, less: false }];
+    return [{ label, remark: basis, amount: clientResult(r).subtotal, less: false }];
   }
   const firstKey = manilaDateKey(doc.startAt);
   const shown = Math.min(days, MAX_DAY_ROWS);
@@ -207,12 +210,23 @@ function wdDayRows(doc: QuoteDoc): ChargeRow[] {
 function rates(doc: QuoteDoc): LadderRow[] {
   const r = doc.result;
   if (r.service === "with_driver") {
-    // Sub total only when something (discount, fee, mark-up) sits between it and the total rent.
+    // Sub total only when something (discount, card fee) sits between it and the total rent.
+    // Mark-up is already folded into the sub total (clientResult).
     const totals = wdClientTotals(doc);
-    const between = totals.slice(1, -1).map((t) => ({ label: t.label, amount: t.amount, tier: "minor" as const }));
+    const g = totals.findIndex((t) => t.label === "Grand total");
+    const between = totals.slice(1, g).map((t) => ({ label: t.label, amount: t.amount, tier: "minor" as const }));
+    const sub = totals[0].amount;
+    if (!r.withholdingTax) {
+      return [
+        ...(between.length ? [{ label: "Sub total", amount: sub, tier: "minor" as const }, ...between] : []),
+        { label: "Total rent", amount: r.grandTotal, tier: "payable" as const, note: `(${pesosInWords(r.grandTotal)})` },
+      ];
+    }
     return [
-      ...(between.length ? [{ label: "Sub total", amount: r.subtotal, tier: "minor" as const }, ...between] : []),
-      { label: "Total rent", amount: r.grandTotal, tier: "payable" as const, note: `(${pesosInWords(r.grandTotal)})` },
+      ...(between.length ? [{ label: "Sub total", amount: sub, tier: "minor" as const }, ...between] : []),
+      { label: "Total rent", amount: r.grandTotal, tier: "major" as const },
+      { label: WHT_LABEL, amount: -r.withholdingTax, tier: "minor" as const },
+      { label: AMOUNT_PAYABLE_LABEL, amount: r.amountPayable, tier: "payable" as const, note: `(${pesosInWords(r.amountPayable)})` },
     ];
   }
   const out: LadderRow[] = totalsFor(doc).map((t) => ({ label: t.label, amount: t.amount, tier: t.strong ? ("major" as const) : ("minor" as const) }));

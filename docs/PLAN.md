@@ -315,6 +315,9 @@ External calls (Rework, email) never run inside a user request. The request writ
 | 2026-12-02 | With Driver client copy, share page and copy text show totals only (no charge lines), like the old CLIENTS COPY WDRIVER; the 0.00 terminal-fee row is gone. Formal quotation Annex A (With Driver): per-day rate rows + Total rent in words, no charge table. |
 | 2026-12-02 | PayMaya is a payment method (`payment_method` enum, migration `0009_paymaya`; pricing, quote form, booking payments, public form, import text "paymaya"/"maya"). |
 | 2026-12-02 | VRA = **Vehicle Rental Agreement** (was "Vehicle Release Authorization"), rebuilt on the owner's paper form (Google Sheets VRA), US Legal, plain lines. Columns Cash / Gcash / Paymaya / Bank (Card and Other print under Bank). Quoted charges and charges added before release → Releasing; added after release → Returning (by `booking_charges.created_at`). Payment cells filled only on Refundable Deposit, Total Turnover Collection and Receiving Collection. TOC excludes the RF row; (TOC − RF) + Deposit; Total Due − Releasing = Returning − Deposit = Remaining (Return/Collect), printed once the car is returned. Deposit = collected, else as quoted. Unmatched charges (fuel shortage, tolls) go on Other Charges and the Other Expenses line. Acknowledgement and four signature lines kept. |
+| 2026-12-02 | With Driver mark-up: a switch + % for **any** client type (was corporate-only, automatic from the client type). Base = total + terminal fees (the grand total before mark-up). Hidden from the client: `clientResult` folds it into the rental line (remark cleared), sub total and total on every client-facing document (`toDoc`); staff price sheet and booking charges show it (charge code `markup`, was `corporate_markup`). |
+| 2026-12-02 | 2% withholding tax: a switch on With Driver quotes, any client type, computed on the marked-up grand total and **deducted** (client withholds, BIR 2307). Result fields `withholdingTax`, `amountPayable`; balance on release = amount payable − due today. Booking charges add a negative `withholding_tax` row, so charges sum to the amount payable and the balance closes at 0. |
+| 2026-12-02 | Stored data before the mark-up switch: `upgradeStoredForm` maps `corporateMarkupPct` to `markupOn` (on when > 0 and client type is not individual) + `markupPct`; `upgradeStoredResult` maps `corporateMarkup` to `markup` with no withholding. No DB migration. |
 | 2026-12-01 | Documents: every PDF uses the Davao Grid kit (`src/lib/pdf/brand.tsx`: logo, yellow/ink bands, Archivo from `@fontsource/archivo` with Latin-Ext/Geist glyph fallback). Drafts print (client copy + formal letter, marked DRAFT; staff route allows any priced quotation; `?inline=1` view/print, `?doc=formal` letter). Client copies follow the old CLIENTS COPY content (fixed Self-Drive breakdown rows, Confirmed status from the booking, split driver details, 3.5% terminal fee row). New formal quotation = cover letter + conforme + Annex A (staff only; addressee from the client record; `contactDesignation` on the form; settings `business.legalName`/`bankDetails`). "ALL IN PACKAGE" replaces "All-in (we buy fuel)". VRA: `bookings.vra_number` (`VRA{YYYY}{NNN}`, sequence `VRA{YYYY}`, continued from `VRA series Log` on import), generated from confirmed on (permission `bookings.vra`, all roles), PDF from the old `VRA Template` tab (no VRA PDF sample was supplied), email via outbox (`vra_pdf` attachment). |
 
 ## 8. Open questions (build with the default; confirm with the owner when possible)
@@ -636,4 +639,17 @@ Append one entry per session. Newest last.
   - e2e `phase-1c` clicked the formal quote's "PDF" link, renamed "Client copy" in the previous Documents session; test updated.
   - e2e `phase-1b` holiday step still flakes ("Enter a valid date", date filled before hydration); when it fails the Admin user is never created and later Admin sign-ins fail in cascade.
 - Decisions made (also added to §7): terminal fee in Settings; With Driver totals only; PayMaya; VRA on the paper form.
+- Deployed: no.
+
+### 2026-12-02 — Pricing follow-up — With Driver mark-up switch and 2% withholding tax
+
+- Built:
+  - Engine: `markupBps` (any client type) replaces `corporateMarkupBps`; `withholdingTax` flag; result `markup` (was `corporateMarkup`), `withholdingTax`, `amountPayable`; `WITHHOLDING_TAX_BPS = 200`.
+  - Quote form: "Add mark-up" switch + "Mark-up (% of grand total)" (shown when on), "Less 2% withholding tax" switch. Rate playground has the same controls.
+  - Client copies (PDF, share page, copy text, formal Annex A): mark-up folded into the rental line / sub total; withholding row and Amount payable when on. Staff price sheet shows mark-up %, grand total, withholding and Amount payable.
+  - Booking charges: `markup` and negative `withholding_tax` rows.
+  - Legacy stored forms/results upgraded on read (no migration).
+  - Tests: engine (mark-up for individual, fee base, withholding with/without mark-up), document (fold, idempotent, copy text, payable label, legacy upgrade), charges (sum = amount payable), PDF render with both on.
+- Not done: no manual browser check of the editor switches; e2e not run.
+- Decisions made (also added to §7): mark-up switch for any client type; 2% withholding deducted; legacy upgrade on read.
 - Deployed: no.

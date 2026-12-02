@@ -512,7 +512,9 @@ export function QuoteEditor(props: Props) {
                         { value: "corporate", label: "Corporate" },
                       ]}
                     />
-                    <NumberField control={control} name="corporateMarkupPct" label="Corporate mark-up (%)" step="0.5" />
+                    <SwitchField control={control} name="markupOn" label="Add mark-up" description="Hidden from the client: folded into the price." />
+                    {values.markupOn ? <NumberField control={control} name="markupPct" label="Mark-up (% of grand total)" step="0.5" /> : null}
+                    <SwitchField control={control} name="withholdingTax" label="Less 2% withholding tax" description="Client withholds 2% of the grand total." />
                     <PesoField control={control} name="mealPerDay" label="Meal per day (₱)" emptyAs={0} description="Suggested: 8h ₱100, 10–12h ₱200, 24h ₱300" />
                     <PesoField control={control} name="accommodationPerDay" label="Accommodation per day (₱)" emptyAs={0} />
                     <PesoField control={control} name="discount" label="Less discount (₱)" emptyAs={0} />
@@ -812,8 +814,8 @@ function MobileTotal({ result: r }: { result: NonNullable<PricePreview["result"]
         <p className="truncate text-xs font-bold">
           {sd ? "Self-Drive" : "With Driver"} · {durationText({ result: r } as Pick<QuoteDoc, "result">)}
         </p>
-        <p className="text-xs font-medium">{sd ? "Total contract value" : "Grand total"}</p>
-        <Money centavos={sd ? r.payable.totalContractValue : r.grandTotal} className="font-display text-2xl leading-none" />
+        <p className="text-xs font-medium">{sd ? "Total contract value" : r.withholdingTax ? "Amount payable" : "Grand total"}</p>
+        <Money centavos={sd ? r.payable.totalContractValue : r.amountPayable} className="font-display text-2xl leading-none" />
       </div>
       <a href="#price-panel" className="rounded-md border-2 border-rule px-3 py-2 text-sm font-bold">
         Breakdown

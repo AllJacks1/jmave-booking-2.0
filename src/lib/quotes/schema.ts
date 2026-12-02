@@ -91,7 +91,11 @@ export const quoteFormSchema = z.object({
   event: z.enum(WD_EVENTS).default("auto"),
   /** `auto` = the client's type. */
   clientType: z.enum(["auto", "individual", "corporate"]).default("auto"),
-  corporateMarkupPct: z.number().min(0).max(100).default(0),
+  /** Mark-up on the grand total, any client type; % used only when on. */
+  markupOn: z.boolean().default(false),
+  markupPct: z.number().min(0, "Cannot be negative").max(100, "At most 100%").default(0),
+  /** Client withholds 2% tax (deducted from the grand total). */
+  withholdingTax: z.boolean().default(false),
   serviceArea: z.enum(SERVICE_AREAS).default("davao_region"),
   mealPerDay: centavos.default(0),
   accommodationPerDay: centavos.default(0),
@@ -109,6 +113,20 @@ export const quoteFormSchema = z.object({
 });
 
 export type QuoteFormInput = z.input<typeof quoteFormSchema>;
+
+/**
+ * Stored forms saved before 2026-12-02 carry `corporateMarkupPct` (applied
+ * only to corporate clients). Map it onto the mark-up switch so old quotes
+ * reprice the same. Use before `quoteFormSchema.parse` on stored `inputs`.
+ */
+export function upgradeStoredForm(inputs: unknown): unknown {
+  if (!inputs || typeof inputs !== "object") return inputs;
+  const o = inputs as Record<string, unknown>;
+  if (!("corporateMarkupPct" in o) || "markupOn" in o) return inputs;
+  const { corporateMarkupPct, ...rest } = o;
+  const pct = typeof corporateMarkupPct === "number" ? corporateMarkupPct : 0;
+  return { ...rest, markupOn: pct > 0 && o.clientType !== "individual", markupPct: pct };
+}
 export type QuoteForm = z.output<typeof quoteFormSchema>;
 
 export const quoteIdSchema = z.object({ id: z.uuid() });

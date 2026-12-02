@@ -35,6 +35,18 @@ export type QuoteContext = {
 
 export type QuoteResult = SelfDriveResult | WithDriverResult;
 
+/**
+ * Stored With Driver results saved before 2026-12-02 carry `corporateMarkup`
+ * and no withholding tax. Fill the current fields so old snapshots render
+ * and convert unchanged. Use on `quotations.result` read from the DB.
+ */
+export function upgradeStoredResult(stored: unknown): QuoteResult {
+  const r = stored as QuoteResult & { corporateMarkup?: number };
+  if (r.service !== "with_driver" || typeof r.markup === "number") return r;
+  const { corporateMarkup, ...rest } = r;
+  return { ...rest, markup: corporateMarkup ?? 0, withholdingTax: 0, amountPayable: r.grandTotal };
+}
+
 export type PricedQuote = {
   result: QuoteResult;
   startAt: Date;
@@ -147,7 +159,8 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
     driverRateMode: form.driverRateMode,
     event: form.event,
     clientType,
-    corporateMarkupBps: clientType === "corporate" ? Math.round(form.corporateMarkupPct * 100) : 0,
+    markupBps: form.markupOn ? Math.round(form.markupPct * 100) : 0,
+    withholdingTax: form.withholdingTax,
     serviceArea: form.serviceArea,
     mealPerDay: form.mealPerDay,
     accommodationPerDay: form.accommodationPerDay,

@@ -194,7 +194,19 @@ export function PriceLadder({ result: r }: { result: Result }) {
           <Row label="Sub total" centavos={r.subtotal} tier="minor" rule="heavy" />
           {r.terminalFees.rental ? <Row label={`Terminal fee ${terminalFeePct(r.inputs)} (card)`} centavos={r.terminalFees.rental} tier="minor" rule="hair" /> : null}
           {r.terminalFees.reservation ? <Row label={`Terminal fee ${terminalFeePct(r.inputs)} (reservation, card)`} centavos={r.terminalFees.reservation} tier="minor" rule="hair" /> : null}
-          {r.corporateMarkup ? <Row label="Corporate mark-up" centavos={r.corporateMarkup} tier="minor" rule="hair" /> : null}
+          {r.markup ? (
+            <>
+              <Row label={`Mark-up (${r.inputs.markupBps / 100}%)`} centavos={r.markup} tier="minor" rule="hair" />
+              <Note>Hidden from the client: folded into the rental line.</Note>
+            </>
+          ) : null}
+          {r.withholdingTax ? (
+            <>
+              <Row label="Grand total" centavos={r.grandTotal} tier="minor" rule="hair" />
+              <Row label="Less 2% withholding tax" centavos={-r.withholdingTax} tier="minor" rule="hair" />
+              <Note>The client withholds this and gives BIR Form 2307.</Note>
+            </>
+          ) : null}
           <SectionHead>When the client pays</SectionHead>
           <Row label="Due today" centavos={r.payable.dueToday} tier="payment" />
           {r.payable.reservationFee ? <Row label="Reservation fee (today)" centavos={r.payable.reservationFee} sub /> : null}
@@ -211,7 +223,11 @@ export function PriceLadder({ result: r }: { result: Result }) {
             note={`Rental total${r.payable.deposit ? " + deposit" : ""}${hasCardFees(r) ? " + card fees" : ""}. Equals due today + balance on release.`}
           />
         ) : (
-          <Payable label="Grand total" centavos={r.grandTotal} note="Equals due today + balance on release." />
+          <Payable
+            label={r.withholdingTax ? "Amount payable" : "Grand total"}
+            centavos={r.amountPayable}
+            note="Equals due today + balance on release."
+          />
         )}
       </tbody>
     </table>

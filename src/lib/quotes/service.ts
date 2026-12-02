@@ -19,6 +19,7 @@ import { balanceOf, checkRedeemable, isExpired } from "@/lib/loyalty/ledger";
 import { addDaysToKey, manilaDateKey, manilaToUtc, startOfManilaDay } from "@/lib/time";
 import {
   bodyLabel,
+  clientResult,
   effectiveStatus,
   vehicleLabel,
   type Business,
@@ -26,7 +27,7 @@ import {
   type QuoteDoc,
   type QuoteSnapshot,
 } from "./document";
-import { priceQuote, redemptionOf, type PricedQuote, type QuoteResult } from "./engine";
+import { priceQuote, redemptionOf, upgradeStoredResult, type PricedQuote, type QuoteResult } from "./engine";
 import {
   issueSchema,
   markLostSchema,
@@ -37,6 +38,7 @@ import {
   type ClientHit,
   type QuoteForm,
   type QuoteListQuery,
+  upgradeStoredForm,
 } from "./schema";
 
 export const QUOTES_PAGE_SIZE = 50;
@@ -505,7 +507,7 @@ async function toView(row: QuotationRow): Promise<QuotationView> {
     ...row,
     effective: effectiveStatus(row),
     consultantName: consultant[0]?.displayName ?? null,
-    form: row.imported ? null : quoteFormSchema.parse(row.inputs),
+    form: row.imported ? null : quoteFormSchema.parse(upgradeStoredForm(row.inputs)),
     revisedFromNumber: revisedFrom[0]?.number ?? null,
     revisedById: revisedBy[0]?.id ?? null,
     client: client[0] ?? null,
@@ -536,8 +538,8 @@ export function toDoc(row: QuotationRow, business: Business): QuoteDoc | null {
     vehicleName: snap.vehicleName ?? null,
     bodyLabel: bodyLabel(row.bodyType, null),
     categoryLabel: category ? CATEGORY_LABELS[category] : null,
-    form: quoteFormSchema.parse(row.inputs),
-    result: row.result as QuoteResult,
+    form: quoteFormSchema.parse(upgradeStoredForm(row.inputs)),
+    result: clientResult(upgradeStoredResult(row.result)),
   };
 }
 
