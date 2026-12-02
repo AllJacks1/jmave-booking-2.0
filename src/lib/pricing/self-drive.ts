@@ -179,9 +179,9 @@ export function priceSelfDrive(
   // Payable block
   const m = input.paymentMethods;
   const terminalFees = {
-    rental: terminalFee(card, total, m.rental),
-    reservation: terminalFee(card, input.reservationFee, m.reservation),
-    deposit: terminalFee(card, input.deposit, m.deposit),
+    rental: terminalFee(input.terminalFeeBps, total, m.rental),
+    reservation: terminalFee(input.terminalFeeBps, input.reservationFee, m.reservation),
+    deposit: terminalFee(input.terminalFeeBps, input.deposit, m.deposit),
   };
   const totalContractValue =
     total + input.deposit + terminalFees.rental + terminalFees.reservation + terminalFees.deposit;

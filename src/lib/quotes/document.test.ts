@@ -98,8 +98,10 @@ describe("WD-1 through the quotation form", () => {
     const d = doc(WD1_FORM, { number: "QTN-WD2026-119" });
     expect(d.result.service === "with_driver" && d.result.grandTotal).toBe(710000);
     const t = quoteText(d);
-    expect(t).toContain("7,100.00  Total");
-    expect(t).toContain("  500.00  Service fee");
+    // With Driver copy text: totals only, no charge lines.
+    expect(t).toContain("7,100.00  Sub total");
+    expect(t).toContain("7,100.00  Grand total");
+    expect(t).not.toContain("Service fee");
     expect(t.split("\n")[1]).toBe("With Driver · Wigo (SUV Primo) · Nov 25, 8:30 AM – Nov 25, 6:30 PM");
   });
 

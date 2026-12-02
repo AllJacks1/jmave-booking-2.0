@@ -353,7 +353,7 @@ describe.skipIf(!hasTestDb)("Phase 3 rewards, outbox, worker jobs", () => {
       expect(p.to).toEqual(["lara@example.test"]);
       expect(p.subject).toContain(q.number);
       expect(p.text).toContain("Here you go");
-      expect(p.attachments).toEqual([{ kind: "quotation_pdf", quotationId: q.id, filename: `${q.number}_Lara-Loyal.pdf` }]);
+      expect(p.attachments).toEqual([{ kind: "quotation_pdf", quotationId: q.id, variant: "client_copy", filename: `${q.number}_Lara-Loyal.pdf` }]);
     });
 
     it("sends with the PDF attached and records the response", async () => {

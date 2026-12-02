@@ -34,6 +34,7 @@ describe("Self-Drive golden cases (pricing.md §7)", () => {
       deliveryFee: P(365),
       pickupFee: P(365),
       paymentMethods: { rental: "card", reservation: "cash", deposit: "cash" },
+      terminalFeeBps: 350,
     });
     expect(r.payable.terminalFees.rental).toBe(12635);
     expect(r.payable.totalContractValue).toBe(373635);
@@ -173,8 +174,11 @@ describe("Self-Drive edge cases", () => {
     expect(cash.payable.terminalFees).toEqual({ rental: 0, reservation: 0, deposit: 0 });
     const gcash = price({ ...base, paymentMethods: { rental: "gcash", reservation: "gcash", deposit: "gcash" } });
     expect(gcash.payable.terminalFees).toEqual({ rental: 0, reservation: 0, deposit: 0 }); // fix B10
-    const card3 = price({ ...base, paymentMethods: { rental: "card", reservation: "card", deposit: "card" } });
+    const card3 = price({ ...base, paymentMethods: { rental: "card", reservation: "card", deposit: "card" }, terminalFeeBps: 350 });
     expect(card3.payable.terminalFees).toEqual({ rental: 6230, reservation: 1750, deposit: 7000 });
+    // Switched off in Settings (the default): card pays no fee.
+    const off = price({ ...base, paymentMethods: { rental: "card", reservation: "card", deposit: "card" } });
+    expect(off.payable.terminalFees).toEqual({ rental: 0, reservation: 0, deposit: 0 });
     expect(card3.payable.totalContractValue).toBe(P(1780) + P(2000) + 6230 + 1750 + 7000);
     expect(card3.payable.dueToday).toBe(P(500) + 1750);
   });

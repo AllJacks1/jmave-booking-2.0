@@ -1,0 +1,20 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "arial",
+        "createdAt": "2026-12-01T03:57:15.279Z",
+        "reason": "Email HTML: web fonts don't load in email clients; same stack as the existing quotation email (src/lib/email/quotation-email.ts)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-01T04:06:09.335Z",
+        "reason": "Email HTML: email clients cannot load web fonts; same Arial stack as the existing quotation email (src/lib/email/quotation-email.ts)"
+      }
+    ]
+  }
+}

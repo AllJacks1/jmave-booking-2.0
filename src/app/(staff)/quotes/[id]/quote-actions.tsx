@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheckIcon, CalendarPlusIcon, CheckIcon, ClipboardCopyIcon, FileDownIcon, LinkIcon, PencilIcon, XIcon } from "lucide-react";
+import { CalendarCheckIcon, CalendarPlusIcon, CheckIcon, ClipboardCopyIcon, FileDownIcon, FileTextIcon, LinkIcon, PencilIcon, PrinterIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -23,6 +23,7 @@ export function QuoteActions({
   canConvert,
   hasVehicle,
   imported = false,
+  formal = false,
   extra,
 }: {
   id: string;
@@ -34,6 +35,8 @@ export function QuoteActions({
   hasVehicle: boolean;
   /** Imported history quotation: no PDF, share link, copy text or revise. */
   imported?: boolean;
+  /** Formal quotation: also offers the formal quotation letter (Annex A). */
+  formal?: boolean;
   /** More buttons (e.g. Send by email). */
   extra?: React.ReactNode;
 }) {
@@ -91,11 +94,25 @@ export function QuoteActions({
       {imported ? null : (
         <>
       <Button asChild variant={booking || (open && canConvert) ? "secondary" : "default"}>
-        <a href={`/api/quotations/${id}/pdf`} download>
+        <a href={`/api/quotations/${id}/pdf`} download title="Download the client copy">
           <FileDownIcon />
-          PDF
+          {formal ? "Client copy" : "PDF"}
         </a>
       </Button>
+      <Button asChild variant="secondary">
+        <a href={`/api/quotations/${id}/pdf?inline=1`} target="_blank" rel="noopener" title="Open the client copy to view or print">
+          <PrinterIcon />
+          Print
+        </a>
+      </Button>
+      {formal ? (
+        <Button asChild variant="secondary">
+          <a href={`/api/quotations/${id}/pdf?doc=formal`} download title="Download the formal quotation letter with Annex A">
+            <FileTextIcon />
+            Formal quotation
+          </a>
+        </Button>
+      ) : null}
       {shareToken ? (
         <Button variant="secondary" onClick={() => copy(`${window.location.origin}/q/${shareToken}`, "Share link copied")}>
           <LinkIcon />

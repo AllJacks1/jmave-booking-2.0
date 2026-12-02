@@ -87,7 +87,6 @@ export function RateCardTables(props: Props) {
             head={["Setting", "Value"]}
             rows={[
               ["Mileage allowance (km per rental day)", <V key="m" path="mileageAllowanceKmPerDay" />],
-              ["Terminal fee (card only)", <V key="t" path="terminalFeeBps" />],
             ]}
           />
         </Section>
@@ -209,7 +208,7 @@ export function RateCardTables(props: Props) {
             ]}
           />
           <Grid
-            head={["Body type", "Excess hour, renter's fuel", "Excess hour, all-in", "Pick-up/drop-off (unused)"]}
+            head={["Body type", "Excess hour, renter's fuel", "Excess hour, ALL IN PACKAGE", "Pick-up/drop-off (unused)"]}
             rows={BODY_TYPES.map((b) => [
               BODY_TYPE_LABELS[b],
               <V key="r" path={`withDriver.excessHourRates.${b}.rentersFuel`} />,

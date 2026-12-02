@@ -42,9 +42,11 @@ type Props = {
   cards: { id: string; label: string }[];
   holidays: string[];
   fuelPrices: Fuel;
+  /** Card terminal fee from Settings (0 = switched off). */
+  terminalFeeBps: number;
 };
 
-const METHOD_LABELS = { cash: "Cash", gcash: "GCash", card: "Card", bank: "Bank" } as const;
+const METHOD_LABELS = { cash: "Cash", gcash: "GCash", paymaya: "PayMaya", card: "Card", bank: "Bank" } as const;
 const opts = <T extends string>(labels: Record<T, string>) => Object.entries(labels).map(([value, label]) => ({ value, label: label as string }));
 
 function run<T>(f: () => T): { result: T | null; error: string | null } {
@@ -56,7 +58,7 @@ function run<T>(f: () => T): { result: T | null; error: string | null } {
   }
 }
 
-export function Playground({ card, cards, holidays, fuelPrices }: Props) {
+export function Playground({ card, cards, holidays, fuelPrices, terminalFeeBps }: Props) {
   const router = useRouter();
   const ctx = { holidays };
   const today = manilaDateKey(new Date());
@@ -82,6 +84,7 @@ export function Playground({ card, cards, holidays, fuelPrices }: Props) {
     reservationFee: 50000,
     deposit: 200000,
     paymentMethods: { rental: "cash", reservation: "cash", deposit: "cash" },
+    terminalFeeBps,
   });
   const [wd, setWd] = useState({
     bodyType: "suv" as BodyType,
@@ -117,9 +120,10 @@ export function Playground({ card, cards, holidays, fuelPrices }: Props) {
       startAt: `${wd.startDate}T${wd.startTime}:00+08:00`,
       endAt: `${endDate}T${wd.endTime}:00+08:00`,
       corporateMarkupBps: Math.round(wd.corporateMarkupPct * 100),
+      terminalFeeBps,
     };
     return run(() => priceWithDriver(input, card.data, ctx));
-  }, [wd, card.data, holidays]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wd, card.data, holidays, terminalFeeBps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upSd = (patch: Partial<SelfDriveInput>) => setSd((s) => ({ ...s, ...patch }));
   const upWd = (patch: Partial<typeof wd>) => setWd((s) => ({ ...s, ...patch }));

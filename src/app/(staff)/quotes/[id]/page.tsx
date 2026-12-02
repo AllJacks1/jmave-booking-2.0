@@ -109,6 +109,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
         booking={booking}
         canConvert={q.kind === "formal" && can(user, "bookings.manage")}
         hasVehicle={Boolean(q.vehicleId)}
+        formal={q.kind === "formal"}
         extra={emailable ? <SendEmailButton id={q.id} defaultTo={q.client?.email ?? ""} /> : null}
       />
       {q.effective === "cancelled" && q.statusNote ? (

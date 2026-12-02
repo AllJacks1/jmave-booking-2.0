@@ -38,7 +38,6 @@ export const EXPECTED_RATE_CARD_V1: RateCardData = {
     van: { kmPerLiter: 7, carwash: p(350), cdwPerDay: p(500), excessPerKm: p(5) },
   },
   mileageAllowanceKmPerDay: 150,
-  terminalFeeBps: 350,
 
   selfDrive: {
     daily: {

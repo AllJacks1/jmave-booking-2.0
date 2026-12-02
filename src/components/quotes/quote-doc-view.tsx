@@ -10,14 +10,18 @@ import { cn } from "@/lib/utils";
 import { PRICING_BASIS_LABELS, SERVICE_AREA_LABELS, SERVICE_LABELS, WD_PACKAGE_LABELS } from "@/lib/pricing";
 import {
   durationText,
+  excessHourText,
   fmtDate,
   fmtDateTime,
   fmtPeso,
   fmtPhone,
   fmtTime,
+  isDraft,
   printedLabel,
+  sdBreakdown,
   sdPayable,
   totalsFor,
+  wdClientTotals,
   type QuoteDoc,
   type Totals,
 } from "@/lib/quotes/document";
@@ -29,12 +33,17 @@ import {
   NIGHT_DIFF_TEXT,
   PACKAGE_DESCRIPTIONS,
   PAYABLE_NOTE,
+  SD_CONFIRMED,
+  SD_EMPHASIS,
   SD_PENDING,
   sdBookingInfo,
   validityHours,
+  WD_CONFIRMED,
+  WD_EMPHASIS,
   WD_PENDING,
   wdBookingInfo,
 } from "@/lib/quotes/terms";
+import { splitBold } from "@/lib/quotes/rich";
 import type { ReactNode } from "react";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -97,8 +106,11 @@ function Money({ rows, field }: { rows: Totals; field?: string }) {
   );
 }
 
-function Lines({ doc }: { doc: QuoteDoc }) {
+type Row = { label: string; remark: string; amount: number; muted?: boolean };
+
+function Lines({ doc, rows }: { doc: QuoteDoc; rows?: Row[] }) {
   const r = doc.result;
+  const list: Row[] = rows ?? [...r.lines, ...r.discounts].map((l) => ({ label: printedLabel(l, doc), remark: l.remark, amount: l.amount }));
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -110,15 +122,15 @@ function Lines({ doc }: { doc: QuoteDoc }) {
           </tr>
         </thead>
         <tbody>
-          {[...r.lines, ...r.discounts].map((l, i) => (
-            <tr key={`${l.code}-${i}`} className={cn("border-b align-top", l.amount < 0 && "bg-negative-soft/60")} data-testid="quote-line">
-              <td className="py-2 pr-2 font-medium">
+          {list.map((l, i) => (
+            <tr key={`${l.label}-${i}`} className={cn("border-b align-top", l.amount < 0 && "bg-negative-soft/60", l.muted && "text-muted-foreground")} data-testid="quote-line">
+              <td className={cn("py-2 pr-2", l.muted ? "font-normal" : "font-medium")}>
                 {l.amount < 0 ? <LessTag /> : null}
-                {printedLabel(l, doc)}
+                {l.label}
                 {l.remark ? <div className="text-xs text-muted-foreground sm:hidden">{l.remark}</div> : null}
               </td>
               <td className="hidden py-2 pr-2 text-xs text-muted-foreground sm:table-cell">{l.remark}</td>
-              <td className="py-2 text-right font-semibold">
+              <td className={cn("py-2 text-right", l.muted ? "font-normal" : "font-semibold")}>
                 <Amount centavos={l.amount} />
               </td>
             </tr>
@@ -129,13 +141,34 @@ function Lines({ doc }: { doc: QuoteDoc }) {
   );
 }
 
-function Bullets({ items }: { items: string[] }) {
+function Rich({ text, bold }: { text: string; bold: readonly string[] }) {
+  return <>{splitBold(text, bold).map((p, i) => (p.bold ? <strong key={i}>{p.text}</strong> : p.text))}</>;
+}
+
+function Bullets({ items, bold = [] }: { items: string[]; bold?: readonly string[] }) {
   return (
     <ul className="list-disc space-y-1 pl-5 text-sm">
       {items.map((t) => (
-        <li key={t}>{t}</li>
+        <li key={t}>
+          <Rich text={t} bold={bold} />
+        </li>
       ))}
     </ul>
+  );
+}
+
+/** Reservation status: Draft, Pending, or Confirmed once the booking is confirmed. */
+function Status({ doc, pending, confirmed, bold = [] }: { doc: QuoteDoc; pending: string; confirmed: string; bold?: readonly string[] }) {
+  const ok = !isDraft(doc) && doc.reservationConfirmed === true;
+  return (
+    <>
+      <Badge variant={ok ? "default" : "secondary"} className="w-fit" data-testid="reservation-status">
+        {isDraft(doc) ? "Draft" : ok ? "Confirmed" : "Pending"}
+      </Badge>
+      <p className="text-sm">
+        <Rich text={ok ? confirmed : pending} bold={ok ? [] : bold} />
+      </p>
+    </>
   );
 }
 
@@ -212,18 +245,17 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
       ) : r.service === "self_drive" ? (
         <>
           <Section title="Booking status">
-            <Badge variant="secondary" className="w-fit">
-              Pending
-            </Badge>
-            <p className="text-sm">{SD_PENDING}</p>
+            <Status doc={doc} pending={SD_PENDING} confirmed={SD_CONFIRMED} />
           </Section>
           <Section title="Rental details">
             <Grid
               items={[
                 ["Booking date", doc.issuedAt ? fmtDate(doc.issuedAt) : null],
                 ["CDW", r.inputs.withCdw ? "With CDW" : "Without CDW"],
-                ["Vehicle release", `${fmtDate(doc.startAt)}, ${fmtTime(doc.startAt)}`],
-                ["Vehicle return", `${fmtDate(doc.endAt)}, ${fmtTime(doc.endAt)}`],
+                ["Vehicle release date", fmtDate(doc.startAt)],
+                ["Release time", fmtTime(doc.startAt)],
+                ["Return date", fmtDate(doc.endAt)],
+                ["Return time", fmtTime(doc.endAt)],
               ]}
             />
           </Section>
@@ -231,7 +263,7 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
             <Grid
               items={[
                 ["Car", doc.vehicleLabel],
-                ["Category", doc.categoryLabel ?? "Standard"],
+                ["Car category", doc.categoryLabel ?? "Standard"],
                 ["Time duration", durationText(doc)],
                 ["Days", String(r.inputs.days)],
               ]}
@@ -241,7 +273,7 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
             <Grid
               items={[
                 ["Name", doc.clientName],
-                ["Facebook name", doc.clientFbName],
+                ["Facebook", doc.clientFbName],
               ]}
             />
           </Section>
@@ -254,7 +286,7 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
             />
           </Section>
           <Section title="Detailed breakdown of charges">
-            <Lines doc={doc} />
+            <Lines doc={doc} rows={(sdBreakdown(doc) ?? []).map((b) => ({ label: b.label, remark: b.remark, amount: b.amount ?? 0, muted: b.muted }))} />
             <Money rows={totalsFor(doc)} />
           </Section>
           {r.payable.deposit ? (
@@ -268,16 +300,13 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
             <Money rows={sdPayable(doc) ?? []} field="Total contract value" />
           </Section>
           <Section title="Booking information">
-            <Bullets items={sdBookingInfo(hours)} />
+            <Bullets items={sdBookingInfo(hours)} bold={SD_EMPHASIS} />
           </Section>
         </>
       ) : (
         <>
           <Section title="Reservation status">
-            <Badge variant="secondary" className="w-fit">
-              Pending
-            </Badge>
-            <p className="text-sm">{WD_PENDING}</p>
+            <Status doc={doc} pending={WD_PENDING} confirmed={WD_CONFIRMED} bold={WD_EMPHASIS} />
           </Section>
           <Grid
             items={[
@@ -291,7 +320,7 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
                 ["Quotation no.", doc.number],
                 ["Car", doc.vehicleLabel],
                 ["Pricing basis", PRICING_BASIS_LABELS[r.inputs.pricingBasis]],
-                ["Reserved package", `${r.hoursTier} consecutive hours`],
+                ["Reserved package (consecutive hours)", `${r.hoursTier} hours`],
                 ["Service area", SERVICE_AREA_LABELS[r.inputs.serviceArea]],
                 ["Number of days", String(r.billingDays)],
                 ["Trip type", WD_PACKAGE_LABELS[r.inputs.package]],
@@ -311,22 +340,22 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
               ]}
             />
           </Section>
-          <Section title="Client and driver">
+          <Section title="Client and driver details">
             <Grid
               items={[
-                ["Client", doc.clientName],
-                ["Driver", f.driverName ? [f.driverName, f.driverContact].filter(Boolean).join(" · ") : "To be assigned upon confirmation"],
+                ["Client name", doc.clientName],
+                ["Driver name", f.driverName || "To be assigned upon confirmation"],
+                ["Driver contact no.", f.driverContact],
               ]}
             />
           </Section>
-          <Section title="Charges">
-            <Lines doc={doc} />
-            <Money rows={totalsFor(doc)} field="Grand total" />
+          <Section title="Total">
+            <Money rows={wdClientTotals(doc)} field="Grand total" />
           </Section>
           <Section title="Supplemental charges (not included in the total)">
             <Grid
               items={[
-                ["Excess hour", r.supplemental[0] ? `${doc.bodyLabel} ${fmtPeso(r.supplemental[0].amount)} / hr (${r.supplemental[0].remark})` : null],
+                ["Excess hour", excessHourText(doc, PRICING_BASIS_LABELS[r.inputs.pricingBasis])],
                 ["Night differential", NIGHT_DIFF_TEXT],
                 ["Parking and toll fees", "Actual cost"],
                 ["Incidental charges", "Actual cost"],

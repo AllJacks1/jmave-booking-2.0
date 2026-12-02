@@ -56,6 +56,7 @@ const WD_LINES: { col: string; label: string; neg?: boolean }[] = [
 export function paymentMethodFromText(v: string | null): PaymentMethod {
   const s = (v ?? "").toLowerCase();
   if (/g-?cash/.test(s)) return "gcash";
+  if (/pay-?maya|\bmaya\b/.test(s)) return "paymaya";
   if (/card|credit|debit/.test(s)) return "card";
   if (/bank|bpi|bdo|metrobank|unionbank|landbank|transfer/.test(s)) return "bank";
   if (/cash/.test(s)) return "cash";

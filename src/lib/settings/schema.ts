@@ -30,6 +30,10 @@ export const businessSchema = z.object({
   mobile: phPhone,
   landline: phPhone,
   email: z.email("Enter a valid email").trim().max(200),
+  /** Registered company name on formal quotations ("Please make MC payments payable to …"). */
+  legalName: z.string().trim().max(160).default("J-MaVe Ventures Co."),
+  /** Bank deposit details on formal quotations (bank and account number); blank = not printed. */
+  bankDetails: z.string().trim().max(300).default(""),
 });
 
 export const fuelPricesSchema = z.object({
@@ -37,6 +41,16 @@ export const fuelPricesSchema = z.object({
   premium: centavos,
   diesel: centavos,
 });
+
+export const terminalFeeSchema = z.object({
+  enabled: z.boolean(),
+  bps: z.number().int("Up to two decimal places").min(0, "Cannot be negative").max(2_000, "At most 20%"),
+});
+
+/** The terminal fee the engine charges on card payments: 0 when switched off. */
+export function terminalFeeBpsOf(s: Pick<Settings, "terminal_fee">): number {
+  return s.terminal_fee.enabled ? s.terminal_fee.bps : 0;
+}
 
 export const SETTINGS_SCHEMAS = {
   business: businessSchema,
@@ -53,6 +67,8 @@ export const SETTINGS_SCHEMAS = {
     .int()
     .min(0, "Cannot be negative")
     .max(1440, "At most 1,440 minutes"),
+  /** Card terminal fee on quotations (pricing.md §1). Off = not charged; bps = percent × 100. */
+  terminal_fee: terminalFeeSchema,
 } as const;
 
 /** Rework lead settings (rework.md §2, §4). Edited in their own card on /settings. */
@@ -93,11 +109,14 @@ export const DEFAULT_SETTINGS: Settings = {
     mobile: "+639190737627",
     landline: "+63822820843",
     email: "jmavevc@gmail.com",
+    legalName: "J-MaVe Ventures Co.",
+    bankDetails: "",
   },
   fuel_prices_centavos: { gasoline: 9400, premium: 9900, diesel: 9800 },
   quote_validity_hours: 24,
   turnaround_buffer_minutes: 60,
   late_return_grace_minutes: 60,
+  terminal_fee: { enabled: false, bps: 350 },
   rework_send_staff_intakes: true,
   rework_option_map: DEFAULT_REWORK_OPTION_MAP,
   rework_date_unit: "seconds",

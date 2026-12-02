@@ -11,7 +11,8 @@
  * name. Each row becomes one `import` ledger entry worth F points.
  */
 import { isDateKey, type DateKey } from "@/lib/time";
-import type { ImportWarning, LoyaltyCardImport, LoyaltyRowImport } from "./types";
+import { parseVraNumber } from "@/lib/numbering";
+import type { ImportWarning, LoyaltyCardImport, LoyaltyRowImport, SequenceImport } from "./types";
 import { cellValue, dateFromCell, lastDataRow, num, text, type CellValue, type Workbook } from "./workbook";
 
 export const LOYALTY_TABS = { log: "Loyalty Log", vra: "VRA series Log" } as const;
@@ -70,17 +71,19 @@ export function tierFromCell(v: CellValue): number | null {
   return m ? Number(m[1]) : null;
 }
 
-export function parseLoyalty(wb: Workbook): { loyalty: LoyaltyCardImport[]; warnings: ImportWarning[] } {
+export function parseLoyalty(wb: Workbook): { loyalty: LoyaltyCardImport[]; vraSequences: SequenceImport[]; warnings: ImportWarning[] } {
   const warnings: ImportWarning[] = [];
   const warn = (message: string, tab?: string, row?: number) => warnings.push({ section: "loyalty", level: "warning", message, tab, row });
   const log = wb.getWorksheet(LOYALTY_TABS.log);
   if (!log) {
     warnings.push({ section: "loyalty", level: "info", message: `Tab “${LOYALTY_TABS.log}” not found; no loyalty cards imported.` });
-    return { loyalty: [], warnings };
+    return { loyalty: [], vraSequences: [], warnings };
   }
 
   // VRA number → quotation number, client name, generated date.
   const vra = new Map<string, { quotationNumber: string | null; clientName: string | null; date: DateKey | null }>();
+  // Highest VRA number per year, so new VRAs continue the series (VRA2026591 → VRA2026592).
+  const vraMax = new Map<string, number>();
   const vraWs = wb.getWorksheet(LOYALTY_TABS.vra);
   if (!vraWs) warn(`Tab “${LOYALTY_TABS.vra}” not found; cards are matched to clients by nothing.`);
   else {
@@ -89,6 +92,8 @@ export function parseLoyalty(wb: Workbook): { loyalty: LoyaltyCardImport[]; warn
       const series = text(cellValue(vraWs, [r, 1]));
       if (!series) continue;
       const k = series.toUpperCase().replace(/\s+/g, "");
+      const parsed = parseVraNumber(k);
+      if (parsed && parsed.value > (vraMax.get(parsed.key) ?? 0)) vraMax.set(parsed.key, parsed.value);
       if (!vra.has(k)) {
         const q = text(cellValue(vraWs, [r, 4]));
         vra.set(k, {
@@ -159,5 +164,8 @@ export function parseLoyalty(wb: Workbook): { loyalty: LoyaltyCardImport[]; warn
       warn(`${c.cardNo}: no readable rental date; member since is left as the import date.`);
     }
   }
-  return { loyalty: [...cards.values()].sort((a, b) => a.cardNo.localeCompare(b.cardNo)), warnings };
+  const vraSequences: SequenceImport[] = [...vraMax.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => ({ key, value, source: LOYALTY_TABS.vra }));
+  return { loyalty: [...cards.values()].sort((a, b) => a.cardNo.localeCompare(b.cardNo)), vraSequences, warnings };
 }

@@ -24,7 +24,7 @@ All amounts below are pesos for readability. The engine works in **integer centa
 
 **Fuel price used:** if a specific vehicle is chosen, its `fuel_type` (`gasoline`, `premium`, `diesel`). Otherwise by body type: compact, sedan, wagon, mpv use gasoline; suv, pickup, van use diesel. Prices are inputs on the quote, defaulted from settings (`fuel_price_gasoline`, `fuel_price_premium`, `fuel_price_diesel`).
 
-**Terminal fee:** 3.5% of the amount, **only when paid by card**. Cash, GCash and bank transfer: 0. Applied separately to the rental total, the reservation fee and the deposit, each with its own payment method.
+**Terminal fee:** set in **Settings → Card terminal fee** (switch, default **off**; percent, default 3.5%). When on: that percent of the amount, **only when paid by card**. When off: 0 for every method. The rate is an engine input (`terminalFeeBps`), not a rate-card value (changed 2026-12-02). Cash, GCash and bank transfer: 0. Applied separately to the rental total, the reservation fee and the deposit, each with its own payment method.
 
 **Mileage allowance:** 150 km **per rental day**.
 

@@ -134,7 +134,7 @@ test("formal quote with a new client: issue → number → share link → PDF", 
   expect(text[9]).toMatch(/^Valid until [A-Z][a-z]{2} \d{1,2}, \d{4} \d{1,2}:\d{2} (AM|PM)$/);
 
   // Staff PDF.
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "PDF" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Client copy" }).click()]);
   expect(download.suggestedFilename()).toBe("QTN-2026-110_Paolo-Newclient.pdf");
   expect(readFileSync(await download.path()).subarray(0, 5).toString()).toBe("%PDF-");
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardCopyIcon, FileDownIcon, FileTextIcon, Loader2Icon, SaveIcon, SendIcon, TriangleAlertIcon } from "lucide-react";
+import { ClipboardCopyIcon, FileDownIcon, FileTextIcon, Loader2Icon, PrinterIcon, SaveIcon, SendIcon, TriangleAlertIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type Control, type FieldPath } from "react-hook-form";
@@ -61,7 +61,8 @@ type Props = {
 const METHODS = [
   { value: "cash", label: "Cash" },
   { value: "gcash", label: "GCash" },
-  { value: "card", label: "Card (+3.5%)" },
+  { value: "paymaya", label: "PayMaya" },
+  { value: "card", label: "Card" },
   { value: "bank", label: "Bank transfer" },
 ];
 const opts = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
@@ -163,15 +164,34 @@ export function QuoteEditor(props: Props) {
     }
   }
 
-  const downloadPdf = () =>
-    run("pdf", async () => {
-      const saved = await saveQuickNow();
-      if (!saved) return;
+  /**
+   * Save first (PDFs render from the stored result), then download or open the
+   * PDF. Drafts print too, marked DRAFT. `print` opens it in a new tab; the tab
+   * is opened inside the click so pop-up blockers allow it.
+   */
+  const pdf = (opts: { print?: boolean; formal?: boolean } = {}) => {
+    const tab = opts.print ? window.open("about:blank", "_blank") : null;
+    return run("pdf", async () => {
+      const savedId = mode === "quick" ? (await saveQuickNow())?.id : await saveDraftNow();
+      if (!savedId) {
+        tab?.close();
+        return;
+      }
+      const params = new URLSearchParams();
+      if (opts.formal) params.set("doc", "formal");
+      if (opts.print) params.set("inline", "1");
+      const url = `/api/quotations/${savedId}/pdf${params.size ? `?${params}` : ""}`;
+      if (tab) {
+        tab.location.href = url;
+        return;
+      }
       const a = document.createElement("a");
-      a.href = `/api/quotations/${saved.id}/pdf`;
+      a.href = url;
       a.download = "";
       a.click();
     });
+  };
+  const downloadPdf = () => pdf();
 
   const saveQuick = () =>
     run("save", async () => {
@@ -340,6 +360,13 @@ export function QuoteEditor(props: Props) {
                   { value: "new", label: "New client (5% discount)" },
                 ]}
                 description={sd ? "New clients get the 5% new-client discount." : undefined}
+              />
+              <TextField
+                control={control}
+                name="contactDesignation"
+                label="Contact's designation (optional)"
+                description="Printed on the formal quotation letter, e.g. “HR Manager”."
+                autoComplete="off"
               />
             </CardContent>
           </Card>
@@ -562,6 +589,10 @@ export function QuoteEditor(props: Props) {
                   {busy === "pdf" ? <Loader2Icon className="animate-spin" /> : <FileDownIcon />}
                   Download PDF
                 </Button>
+                <Button type="button" variant="secondary" onClick={() => pdf({ print: true })} disabled={!preview?.result || !!busy}>
+                  <PrinterIcon />
+                  View / print
+                </Button>
                 <div className="grid grid-cols-2 gap-2">
                   <Button type="button" variant="secondary" onClick={copyText} disabled={!preview?.result}>
                     <ClipboardCopyIcon />
@@ -590,6 +621,27 @@ export function QuoteEditor(props: Props) {
                   Issue quotation
                 </Button>
                 {!client ? <p className="text-xs text-muted-foreground">Choose or add a client to issue.</p> : null}
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Draft PDFs">
+                  <Button type="button" variant="secondary" onClick={() => pdf({ print: true })} disabled={!preview?.result || !!busy} title="Client copy, marked DRAFT">
+                    {busy === "pdf" ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
+                    Print draft
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={() => pdf()} disabled={!preview?.result || !!busy} title="Download the client copy, marked DRAFT">
+                    <FileDownIcon />
+                    Draft PDF
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="col-span-2"
+                    onClick={() => pdf({ formal: true, print: true })}
+                    disabled={!preview?.result || !!busy}
+                    title="Formal quotation letter with Annex A, marked DRAFT"
+                  >
+                    <FileTextIcon />
+                    Formal quotation (draft)
+                  </Button>
+                </div>
                 <p className="text-xs text-muted-foreground" aria-live="polite">
                   {saving ? "Saving draft…" : savedAt ? `Draft saved ${savedAt}` : id ? "Draft" : "Not saved yet"}
                 </p>

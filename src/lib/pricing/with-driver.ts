@@ -270,8 +270,8 @@ export function priceWithDriver(
   warnings.push(...rw.warnings);
 
   const terminalFees = {
-    rental: terminalFee(card, total, input.paymentMethods.rental),
-    reservation: terminalFee(card, input.reservationFee, input.paymentMethods.reservation),
+    rental: terminalFee(input.terminalFeeBps, total, input.paymentMethods.rental),
+    reservation: terminalFee(input.terminalFeeBps, input.reservationFee, input.paymentMethods.reservation),
   };
   const withFees = total + terminalFees.rental + terminalFees.reservation;
   const corporateMarkup =
@@ -284,7 +284,7 @@ export function priceWithDriver(
 
   const ehr = wd.excessHourRates[input.bodyType];
   const perHour = input.pricingBasis === "all_in" ? ehr.allIn : ehr.rentersFuel;
-  const supplemental = [line("excess_hour", "Excess hour (per hour)", perHour, input.pricingBasis === "all_in" ? "All-in" : "Renter's fuel")];
+  const supplemental = [line("excess_hour", "Excess hour (per hour)", perHour, input.pricingBasis === "all_in" ? "ALL IN PACKAGE" : "Renter's fuel")];
 
   return {
     service: "with_driver",

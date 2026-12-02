@@ -29,6 +29,8 @@ export type QuoteContext = {
   holidays: readonly string[];
   client: { firstRentalAt: Date | string | null; clientType: "individual" | "corporate" } | null;
   vehicle: { bodyType: BodyType | null; fuelType: FuelType | null } | null;
+  /** Card terminal fee from Settings in basis points; 0 or missing = not charged. */
+  terminalFeeBps?: number;
 };
 
 export type QuoteResult = SelfDriveResult | WithDriverResult;
@@ -112,6 +114,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
       reservationFee: reservationFeeOf(form),
       deposit: form.deposit,
       paymentMethods: { rental: form.rentalMethod, reservation: form.reservationMethod, deposit: form.depositMethod },
+      terminalFeeBps: ctx.terminalFeeBps ?? 0,
       ...rewardsInput(form),
     };
     const result = priceSelfDrive(input, ctx.card, pricingCtx);
@@ -152,6 +155,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
     reservationFee: reservationFeeOf(form),
     discount: form.discount,
     paymentMethods: { rental: form.rentalMethod, reservation: form.reservationMethod },
+    terminalFeeBps: ctx.terminalFeeBps ?? 0,
     ...rewardsInput(form),
   };
   const result = priceWithDriver(input, ctx.card, pricingCtx);

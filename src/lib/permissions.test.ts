@@ -33,6 +33,7 @@ const EXPECTED: Record<Action, [boolean, boolean, boolean, boolean]> = {
   "calendar.view": [Y, Y, Y, Y],
   "board.view": [Y, Y, Y, Y],
   "movement.check_in": [Y, Y, Y, Y],
+  "bookings.vra": [Y, Y, Y, Y],
   "movement.undo_return": [Y, Y, N, N],
   "vehicle_blocks.manage": [Y, Y, Y, N],
   "drivers.manage": [Y, Y, Y, N],

@@ -32,8 +32,6 @@ export const rateCardDataSchema = z
     /** Shared by both services (FORMULA!H64:M71, FORMULA WDRIVER!C44:H51). */
     vehicleClasses: byBody(vehicleClassSchema),
     mileageAllowanceKmPerDay: positive,
-    /** Terminal fee on card payments, basis points. */
-    terminalFeeBps: bps,
 
     selfDrive: z.object({
       daily: byRateKey(sdDailySchema),

@@ -7,6 +7,7 @@ import { priceQuote } from "@/lib/quotes/engine";
 import { SD2_FORM, WD1_FORM } from "@/lib/quotes/fixtures";
 import { quoteFormSchema } from "@/lib/quotes/schema";
 import { manilaToUtc } from "@/lib/time";
+import { renderProposalPdf } from "./proposal";
 import { renderQuotationPdf } from "./quotation";
 
 const BUSINESS = {
@@ -124,5 +125,43 @@ describe("quotation PDFs", { timeout: 30_000 }, () => {
     const buf = await renderQuotationPdf(d);
     keep("sd-full.pdf", buf);
     expect(isPdf(buf)).toBe(true);
+  });
+
+  it("drafts print (no number, DRAFT mark), both services", async () => {
+    const sd = await renderQuotationPdf(doc(SD2_FORM, { number: null, status: "draft", issuedAt: null, validUntil: null }));
+    keep("sd2-draft.pdf", sd);
+    expect(isPdf(sd)).toBe(true);
+    const wd = await renderQuotationPdf(doc(WD1_FORM, { number: null, status: "draft", issuedAt: null, validUntil: null }));
+    keep("wd1-draft.pdf", wd);
+    expect(isPdf(wd)).toBe(true);
+  });
+
+  it("confirmed reservation", async () => {
+    const buf = await renderQuotationPdf(doc(WD1_FORM, { number: "QTN-WD2026-120", reservationConfirmed: true }));
+    keep("wd1-confirmed.pdf", buf);
+    expect(isPdf(buf)).toBe(true);
+  });
+
+  it("formal quotation letter + Annex A, both services", async () => {
+    const to = {
+      company: "Example Builders Corp.",
+      contactName: "Ana Reyes",
+      designation: "Admin Officer",
+      address: "2nd Floor, Example Bldg., Lanang, Davao City",
+      email: "ana@example.com",
+      phone: "+639170000000",
+    };
+    const business = { ...BUSINESS, legalName: "J-MaVe Ventures Co.", bankDetails: "Example Bank, account no. 0000-0000-00" };
+    const wdForm = { ...WD1_FORM, wdDays: 4, itinerary: "Day 1 airport pick-up; days 2–4 city visits", contactDesignation: "Admin Officer" };
+    const wd = await renderProposalPdf({ doc: doc(wdForm, { number: "QTN-WD2026-080", business, vehicleName: "Fortuner AT 2021" }), to });
+    keep("wd-formal-quotation.pdf", wd);
+    expect(isPdf(wd)).toBe(true);
+    expect(pages(wd)).toBeGreaterThanOrEqual(2);
+    const sd = await renderProposalPdf({ doc: doc(SD2_FORM, { business, vehicleName: "Wigo" }), to: { ...to, company: null } });
+    keep("sd-formal-quotation.pdf", sd);
+    expect(isPdf(sd)).toBe(true);
+    const draft = await renderProposalPdf({ doc: doc(SD2_FORM, { number: null, status: "draft", issuedAt: null, validUntil: null }), to });
+    keep("sd-formal-quotation-draft.pdf", draft);
+    expect(isPdf(draft)).toBe(true);
   });
 });

@@ -1,10 +1,10 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { applyFieldErrors, TextField } from "@/components/form-fields";
+import { applyFieldErrors, SwitchField, TextField } from "@/components/form-fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldGroup } from "@/components/ui/field";
@@ -19,6 +19,16 @@ const peso = z
   .trim()
   .refine((v) => parsePesoToCentavos(v) !== null, "Enter an amount like 94.00");
 const wholeNumber = z.string().trim().regex(/^\d+$/, "Whole number");
+const percent = z
+  .string()
+  .trim()
+  .regex(/^\d{1,2}(\.\d{1,2})?$/, "Enter a percent like 3.5")
+  .refine((v) => Number(v) <= 20, "At most 20%");
+
+/** "3.5" → 350 basis points. */
+function percentToBps(v: string): number {
+  return Math.round(Number(v) * 100);
+}
 
 const formSchema = z.object({
   business: z.object({
@@ -27,11 +37,14 @@ const formSchema = z.object({
     mobile: z.string().trim().min(1, "Required"),
     landline: z.string().trim().min(1, "Required"),
     email: businessSchema.shape.email,
+    legalName: z.string().trim().max(160),
+    bankDetails: z.string().trim().max(300),
   }),
   fuel: z.object({ gasoline: peso, premium: peso, diesel: peso }),
   quoteValidityHours: wholeNumber,
   turnaroundBufferMinutes: wholeNumber,
   lateReturnGraceMinutes: wholeNumber,
+  terminalFee: z.object({ enabled: z.boolean(), percent }),
 });
 type FormValues = z.infer<typeof formSchema>;
 
@@ -50,6 +63,7 @@ function toForm(s: Settings): FormValues {
     quoteValidityHours: String(s.quote_validity_hours),
     turnaroundBufferMinutes: String(s.turnaround_buffer_minutes),
     lateReturnGraceMinutes: String(s.late_return_grace_minutes),
+    terminalFee: { enabled: s.terminal_fee.enabled, percent: String(s.terminal_fee.bps / 100) },
   };
 }
 
@@ -58,6 +72,7 @@ const SERVER_TO_FORM: Record<string, string> = {
   quote_validity_hours: "quoteValidityHours",
   turnaround_buffer_minutes: "turnaroundBufferMinutes",
   late_return_grace_minutes: "lateReturnGraceMinutes",
+  "terminal_fee.bps": "terminalFee.percent",
 };
 
 export function SettingsForm({ initial, readOnly }: { initial: Settings; readOnly: boolean }) {
@@ -77,6 +92,7 @@ export function SettingsForm({ initial, readOnly }: { initial: Settings; readOnl
       quote_validity_hours: Number(v.quoteValidityHours),
       turnaround_buffer_minutes: Number(v.turnaroundBufferMinutes),
       late_return_grace_minutes: Number(v.lateReturnGraceMinutes),
+      terminal_fee: { enabled: v.terminalFee.enabled, bps: percentToBps(v.terminalFee.percent) },
     });
     if (!result.ok) {
       applyFieldErrors(form.setError, {
@@ -97,6 +113,7 @@ export function SettingsForm({ initial, readOnly }: { initial: Settings; readOnl
   }
 
   const disabled = readOnly || form.formState.isSubmitting;
+  const feeOn = useWatch({ control: form.control, name: "terminalFee.enabled" });
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex max-w-3xl flex-col gap-6">
@@ -104,7 +121,7 @@ export function SettingsForm({ initial, readOnly }: { initial: Settings; readOnl
         <Card>
           <CardHeader>
             <CardTitle>Business details</CardTitle>
-            <CardDescription>Printed on quotations and the booking page.</CardDescription>
+            <CardDescription>Printed on quotations, formal quotations, the VRA and the booking page.</CardDescription>
           </CardHeader>
           <CardContent>
             <FieldGroup className="grid gap-4 md:grid-cols-2">
@@ -115,6 +132,20 @@ export function SettingsForm({ initial, readOnly }: { initial: Settings; readOnl
               </div>
               <TextField control={form.control} name="business.mobile" label="Mobile" inputMode="tel" disabled={disabled} />
               <TextField control={form.control} name="business.landline" label="Landline" inputMode="tel" disabled={disabled} />
+              <TextField
+                control={form.control}
+                name="business.legalName"
+                label="Registered company name"
+                description="Signs formal quotations; MC payments are payable to it."
+                disabled={disabled}
+              />
+              <TextField
+                control={form.control}
+                name="business.bankDetails"
+                label="Bank deposit details"
+                description="Bank and account number printed on formal quotations. Leave blank to leave it out."
+                disabled={disabled}
+              />
             </FieldGroup>
           </CardContent>
         </Card>
@@ -161,6 +192,28 @@ export function SettingsForm({ initial, readOnly }: { initial: Settings; readOnl
                 inputMode="numeric"
                 description="A return later than this after the booked end is charged every late hour."
                 disabled={disabled}
+              />
+            </FieldGroup>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Card terminal fee</CardTitle>
+            <CardDescription>
+              Added to quotations paid by card. Off by default. Changing it affects quotations priced from now on; issued quotations keep their amounts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="grid gap-4 md:grid-cols-2">
+              <SwitchField control={form.control} name="terminalFee.enabled" label="Charge a terminal fee on card payments" disabled={disabled} />
+              <TextField
+                control={form.control}
+                name="terminalFee.percent"
+                label="Terminal fee (%)"
+                inputMode="decimal"
+                description="Percent of the amount paid by card, e.g. 3.5."
+                disabled={disabled || !feeOn}
               />
             </FieldGroup>
           </CardContent>

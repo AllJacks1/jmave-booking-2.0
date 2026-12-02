@@ -8,6 +8,7 @@
  */
 import type { ReactNode } from "react";
 import { LessTag, Money } from "@/components/money";
+import { terminalFeePct } from "@/lib/pricing/types";
 import { printedLabel, type QuoteDoc } from "@/lib/quotes/document";
 import { cn } from "@/lib/utils";
 
@@ -169,7 +170,7 @@ export function PriceLadder({ result: r }: { result: Result }) {
           {r.discounts.length ? <Row label="Subtotal (before discounts)" centavos={r.subtotal} tier="minor" rule="heavy" /> : null}
           <Row label="Rental total" centavos={r.total} tier="major" rule={r.discounts.length ? "hair" : "heavy"} />
           <Note>The rental price after discounts.</Note>
-          {r.payable.terminalFees.rental ? <Row label="Card fee on rental (3.5%)" centavos={r.payable.terminalFees.rental} tier="minor" rule="hair" /> : null}
+          {r.payable.terminalFees.rental ? <Row label={`Card fee on rental (${terminalFeePct(r.inputs)})`} centavos={r.payable.terminalFees.rental} tier="minor" rule="hair" /> : null}
           {r.payable.deposit ? (
             <>
               <Row label="Refundable deposit" centavos={r.payable.deposit} tier="payment" rule="hair" />
@@ -191,8 +192,8 @@ export function PriceLadder({ result: r }: { result: Result }) {
       ) : (
         <tbody>
           <Row label="Sub total" centavos={r.subtotal} tier="minor" rule="heavy" />
-          {r.terminalFees.rental ? <Row label="Terminal fee 3.5% (card)" centavos={r.terminalFees.rental} tier="minor" rule="hair" /> : null}
-          {r.terminalFees.reservation ? <Row label="Terminal fee 3.5% (reservation, card)" centavos={r.terminalFees.reservation} tier="minor" rule="hair" /> : null}
+          {r.terminalFees.rental ? <Row label={`Terminal fee ${terminalFeePct(r.inputs)} (card)`} centavos={r.terminalFees.rental} tier="minor" rule="hair" /> : null}
+          {r.terminalFees.reservation ? <Row label={`Terminal fee ${terminalFeePct(r.inputs)} (reservation, card)`} centavos={r.terminalFees.reservation} tier="minor" rule="hair" /> : null}
           {r.corporateMarkup ? <Row label="Corporate mark-up" centavos={r.corporateMarkup} tier="minor" rule="hair" /> : null}
           <SectionHead>When the client pays</SectionHead>
           <Row label="Due today" centavos={r.payable.dueToday} tier="payment" />

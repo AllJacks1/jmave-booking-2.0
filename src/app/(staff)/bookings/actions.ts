@@ -23,6 +23,7 @@ import {
   updateBookingSchedule,
   voidPayment,
 } from "@/lib/bookings/service";
+import { generateVra, sendVraEmail, type SendVraEmailInput } from "@/lib/vra/service";
 
 type Result = { ok: boolean };
 
@@ -110,4 +111,12 @@ export async function extendBookingAction(input: ExtensionInput) {
 
 export async function undoReturnAction(input: UndoReturnInput) {
   return refresh(await undoReturn(await getCurrentUser(), input));
+}
+
+export async function generateVraAction(input: { bookingId: string }) {
+  return refresh(await generateVra(await getCurrentUser(), input));
+}
+
+export async function sendVraEmailAction(input: SendVraEmailInput) {
+  return refresh(await sendVraEmail(await getCurrentUser(), input));
 }

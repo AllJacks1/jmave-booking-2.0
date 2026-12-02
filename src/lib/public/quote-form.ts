@@ -13,7 +13,7 @@
 import type { QuoteForm, QuoteFormInput } from "@/lib/quotes/schema";
 import { quoteFormSchema } from "@/lib/quotes/schema";
 import { newQuoteForm } from "@/lib/quotes/defaults";
-import { BODY_CATEGORIES, CATEGORIES, type BodyType, type Category, type FuelType } from "@/lib/pricing/types";
+import { BODY_CATEGORIES, CATEGORIES, terminalFeePct, type BodyType, type Category, type FuelType } from "@/lib/pricing/types";
 import type { SelfDriveResult } from "@/lib/pricing/self-drive";
 import type { WithDriverResult } from "@/lib/pricing/with-driver";
 import { ID_TYPES } from "@/lib/bookings/constants";
@@ -174,16 +174,16 @@ export function publicBreakdown(r: Result): { lines: PublicLine[]; discounts: Pu
   if (r.service === "self_drive") {
     const p = r.payable;
     payable.push({ label: "Rental total", remark: null, amount: r.total });
-    if (p.terminalFees.rental) payable.push({ label: "Card terminal fee (rental)", remark: "3.5%", amount: p.terminalFees.rental });
+    if (p.terminalFees.rental) payable.push({ label: "Card terminal fee (rental)", remark: terminalFeePct(r.inputs), amount: p.terminalFees.rental });
     payable.push({ label: "Refundable security deposit", remark: null, amount: p.deposit });
-    if (p.terminalFees.deposit) payable.push({ label: "Card terminal fee (deposit)", remark: "3.5%", amount: p.terminalFees.deposit });
+    if (p.terminalFees.deposit) payable.push({ label: "Card terminal fee (deposit)", remark: terminalFeePct(r.inputs), amount: p.terminalFees.deposit });
     payable.push({ label: "Reservation fee (to confirm)", remark: "part of the total", amount: p.reservationFee });
-    if (p.terminalFees.reservation) payable.push({ label: "Card terminal fee (reservation)", remark: "3.5%", amount: p.terminalFees.reservation });
+    if (p.terminalFees.reservation) payable.push({ label: "Card terminal fee (reservation)", remark: terminalFeePct(r.inputs), amount: p.terminalFees.reservation });
     payable.push({ label: "Total contract value", remark: null, amount: p.totalContractValue });
   } else {
     payable.push({ label: "Total", remark: null, amount: r.total });
-    if (r.terminalFees.rental) payable.push({ label: "Card terminal fee", remark: "3.5%", amount: r.terminalFees.rental });
-    if (r.terminalFees.reservation) payable.push({ label: "Card terminal fee (reservation)", remark: "3.5%", amount: r.terminalFees.reservation });
+    if (r.terminalFees.rental) payable.push({ label: "Card terminal fee", remark: terminalFeePct(r.inputs), amount: r.terminalFees.rental });
+    if (r.terminalFees.reservation) payable.push({ label: "Card terminal fee (reservation)", remark: terminalFeePct(r.inputs), amount: r.terminalFees.reservation });
     payable.push({ label: "Reservation fee (to confirm)", remark: "part of the total", amount: r.payable.reservationFee });
     payable.push({ label: "Grand total", remark: null, amount: r.grandTotal });
   }

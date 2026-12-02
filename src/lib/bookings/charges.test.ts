@@ -26,7 +26,7 @@ describe("charges from a quotation", () => {
       reservationMethod: "card",
       depositMethod: "card",
     });
-    const r = priceQuote(form, ctx).result;
+    const r = priceQuote(form, { ...ctx, terminalFeeBps: 350 }).result;
     if (r.service !== "self_drive") throw new Error("expected self-drive");
     const rows = chargesFromQuoteResult(r);
     expect(rows.filter((c) => c.code?.startsWith("terminal_fee")).length).toBeGreaterThan(0);

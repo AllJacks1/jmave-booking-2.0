@@ -250,6 +250,7 @@ describe("With Driver edge cases", () => {
       discount: P(100),
       reservationFee: P(1000),
       paymentMethods: { rental: "card", reservation: "card" },
+      terminalFeeBps: 350,
     });
     expect(r.total).toBe(P(7000));
     expect(r.terminalFees).toEqual({ rental: P(245), reservation: P(35) });

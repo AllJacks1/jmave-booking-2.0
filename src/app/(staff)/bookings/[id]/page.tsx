@@ -25,6 +25,9 @@ import { bookingPoints } from "@/lib/loyalty/service";
 import { POINTS_KIND_LABELS } from "@/lib/loyalty/schema";
 import { Button } from "@/components/ui/button";
 import { fuelText } from "@/lib/check-in/format";
+import { vraAllowed, vraDeliveries } from "@/lib/vra/service";
+import { DeliveriesCard } from "../../quotes/[id]/email";
+import { VraCard } from "./vra-card";
 
 export const metadata: Metadata = { title: "Booking" };
 
@@ -35,12 +38,14 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const v = await getBookingView(id);
   if (!v) notFound();
   const b = v.booking;
-  const [vehicles, staff, driverList, movements, points] = await Promise.all([
+  const canVra = can(user, "bookings.vra");
+  const [vehicles, staff, driverList, movements, points, vraEmails] = await Promise.all([
     listVehiclesForQuotes(),
     staffOptions(),
     b.service === "with_driver" ? listDrivers({ activeOnly: true }) : Promise.resolve([]),
     bookingMovements(b.id),
     can(user, "rewards.view") ? bookingPoints(b.id) : Promise.resolve([]),
+    canVra ? vraDeliveries(b.id) : Promise.resolve([]),
   ]);
   const clientName = v.client?.fullName ?? b.clientName;
   const codes = movementCodes(b);
@@ -201,6 +206,15 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
               )}
             </CardContent>
           </Card>
+          {canVra && !b.imported ? (
+            <VraCard
+              bookingId={b.id}
+              vraNumber={b.vraNumber}
+              issuedText={b.vraIssuedAt ? fmtDateTime(b.vraIssuedAt) : null}
+              allowed={vraAllowed(b.status)}
+              defaultTo={v.client?.email ?? ""}
+            />
+          ) : null}
           {b.service === "with_driver" ? (
             <DriverAssign
               id={b.id}
@@ -273,6 +287,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           </Card>
         </div>
       </div>
+      {vraEmails.length ? <DeliveriesCard deliveries={vraEmails} /> : null}
     </>
   );
 }

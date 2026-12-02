@@ -36,6 +36,8 @@ export const quoteFormSchema = z.object({
   clientId: z.uuid().nullable().default(null),
   /** Quick quotations: optional free-text name. */
   clientName: text(160),
+  /** Formal quotation letter: the contact person's designation (e.g. "HR Manager"). */
+  contactDesignation: text(120),
   /** `auto` = from the client's history (no client → new). */
   repeat: z.enum(REPEAT_MODES).default("auto"),
   // Vehicle
