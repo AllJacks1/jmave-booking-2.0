@@ -44,7 +44,14 @@ export function upgradeStoredResult(stored: unknown): QuoteResult {
   const r = stored as QuoteResult & { corporateMarkup?: number };
   if (r.service !== "with_driver" || typeof r.markup === "number") return r;
   const { corporateMarkup, ...rest } = r;
-  return { ...rest, markup: corporateMarkup ?? 0, withholdingTax: 0, amountPayable: r.grandTotal };
+  const { corporateMarkupBps, ...inputs } = r.inputs as WithDriverResult["inputs"] & { corporateMarkupBps?: number };
+  return {
+    ...rest,
+    inputs: { ...inputs, markupBps: inputs.markupBps ?? corporateMarkupBps ?? 0, withholdingTax: false },
+    markup: corporateMarkup ?? 0,
+    withholdingTax: 0,
+    amountPayable: r.grandTotal,
+  };
 }
 
 export type PricedQuote = {

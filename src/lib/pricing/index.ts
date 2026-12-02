@@ -11,6 +11,7 @@ export {
   priceWithDriver,
   hoursTierFor,
   distanceBand,
+  foldMarkupForClient,
   nightMinutes,
   WD_HOURS_TIERS,
   WITHHOLDING_TAX_BPS,

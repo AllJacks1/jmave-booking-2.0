@@ -5,7 +5,7 @@
  * security deposit (the deposit is tracked in the payments ledger as
  * `deposit` / `deposit_refund`, §3):
  *   Self-Drive:  rental total (lines + discounts) + card terminal fees
- *   With Driver: grand total (lines + discounts + terminal fees + corporate mark-up)
+ *   With Driver: amount payable (lines + discounts + terminal fees + mark-up − 2% withholding tax)
  */
 import type { QuoteResult } from "@/lib/quotes/engine";
 import type { ChargeKind, ChargeSource } from "./constants";

@@ -158,6 +158,13 @@ describe("With Driver mark-up and withholding tax", () => {
     expect(r.payable.balanceOnRelease).toBe(P(7153.8));
   });
 
+  it("reservation fee over the payable: the warning names withholding tax only when it is on", () => {
+    expect(price({ ...WD1, reservationFee: P(8000) }).warnings).toContain("Reservation fee exceeds the grand total.");
+    expect(price({ ...WD1, reservationFee: P(7000), withholdingTax: true }).warnings).toContain(
+      "Reservation fee exceeds the amount payable after withholding tax.",
+    );
+  });
+
   it("withholding tax works for an individual without mark-up", () => {
     const r = price({ ...WD1, withholdingTax: true });
     expect(r.grandTotal).toBe(P(7100));

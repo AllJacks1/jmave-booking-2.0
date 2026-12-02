@@ -9,8 +9,11 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-function grandTotal(doc: QuoteDoc): number {
-  return doc.result.service === "self_drive" ? doc.result.total : doc.result.grandTotal;
+/** The highlighted total: Self-Drive rental total; With Driver amount payable (after any 2% withheld). */
+function shownTotal(doc: QuoteDoc): { label: string; amount: number } {
+  const r = doc.result;
+  if (r.service === "self_drive") return { label: "Total", amount: r.total };
+  return r.withholdingTax ? { label: "Amount payable", amount: r.amountPayable } : { label: "Total", amount: r.grandTotal };
 }
 
 export function quotationEmailContent(doc: QuoteDoc, opts: { message: string; shareUrl: string | null }) {
@@ -20,7 +23,7 @@ export function quotationEmailContent(doc: QuoteDoc, opts: { message: string; sh
   const facts = [
     `${SERVICE_LABELS[doc.service]} · ${doc.vehicleLabel}`,
     `${fmtDateTime(doc.startAt)} – ${fmtDateTime(doc.endAt)}`,
-    `Total: ${fmtPeso(grandTotal(doc))}`,
+    `${shownTotal(doc).label}: ${fmtPeso(shownTotal(doc).amount)}`,
     ...(doc.validUntil ? [`Valid until ${fmtDateTime(doc.validUntil)}`] : []),
   ];
   const message = opts.message.trim();

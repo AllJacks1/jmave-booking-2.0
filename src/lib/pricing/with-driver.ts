@@ -289,7 +289,13 @@ export function priceWithDriver(
   const withholdingTax = input.withholdingTax ? applyBps(grandTotal, WITHHOLDING_TAX_BPS) : 0;
   const amountPayable = grandTotal - withholdingTax;
   const dueToday = input.reservationFee + terminalFees.reservation;
-  if (dueToday > amountPayable) warnings.push("Reservation fee exceeds the amount payable after withholding tax.");
+  if (dueToday > amountPayable) {
+    warnings.push(
+      withholdingTax
+        ? "Reservation fee exceeds the amount payable after withholding tax."
+        : "Reservation fee exceeds the grand total.",
+    );
+  }
 
   const ehr = wd.excessHourRates[input.bodyType];
   const perHour = input.pricingBasis === "all_in" ? ehr.allIn : ehr.rentersFuel;
@@ -321,4 +327,18 @@ export function priceWithDriver(
     rewards: rw.redemption,
     warnings,
   };
+}
+
+/**
+ * With Driver mark-up is never shown to the client (decision 2026-12-02): it
+ * is folded into the rental line (remark cleared), the sub total and the
+ * total, so every client-facing sum still adds up. Idempotent. Falls back to
+ * the first line when there is no rental line.
+ */
+export function foldMarkupForClient(r: WithDriverResult): WithDriverResult {
+  if (!r.markup) return r;
+  const m = r.markup;
+  const i = Math.max(0, r.lines.findIndex((l) => l.code === "rental"));
+  const lines = r.lines.map((l, j) => (j === i ? { ...l, amount: l.amount + m, remark: "" } : l));
+  return { ...r, lines, subtotal: r.subtotal + m, total: r.total + m, markup: 0 };
 }
