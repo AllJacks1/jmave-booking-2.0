@@ -172,7 +172,7 @@ describe.skipIf(!hasTestDb)("vehicle holds (PLAN §6.2)", () => {
     const b2 = await db.transaction((tx) => makeBooking(tx, car.id, at("2026-12-01", "08:00"), at("2026-12-02", "08:00")));
     const err = await db
       .execute(
-        sql`insert into vehicle_holds (vehicle_id, kind, booking_id, period) values (${car.id}, 'booking', ${b2.id}, tstzrange(now(), now() + interval '100 years'))`,
+        sql`insert into vehicle_holds (vehicle_id, kind, booking_id, period) values (${car.id}, 'booking', ${b2.id}, tstzrange(${at("2026-12-01", "08:00").toISOString()}::timestamptz, ${at("2026-12-02", "08:00").toISOString()}::timestamptz))`,
       )
       .catch((e: unknown) => e);
     expect(pgErrorCode(err)).toBe("23P01");

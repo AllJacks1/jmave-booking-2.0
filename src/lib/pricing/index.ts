@@ -13,6 +13,7 @@ export {
   distanceBand,
   nightMinutes,
   WD_HOURS_TIERS,
+  WITHHOLDING_TAX_BPS,
   type WithDriverResult,
   type WdHoursTier,
 } from "./with-driver";

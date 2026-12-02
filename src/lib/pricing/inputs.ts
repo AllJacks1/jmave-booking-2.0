@@ -69,6 +69,8 @@ export const selfDriveInputSchema = z.object({
   paymentMethods: z
     .object({ rental: method, reservation: method, deposit: method })
     .default({ rental: "cash", reservation: "cash", deposit: "cash" }),
+  /** Card terminal fee in basis points, from Settings (0 = not charged). */
+  terminalFeeBps: z.number().int().min(0).max(10_000).default(0),
   ...rewardsInputShape,
 });
 export type SelfDriveInput = z.input<typeof selfDriveInputSchema>;
@@ -94,7 +96,7 @@ export const WD_EVENTS = ["auto", "regular", "holiday"] as const;
 export const PRICING_BASES = ["all_in", "renters_fuel"] as const;
 export type PricingBasis = (typeof PRICING_BASES)[number];
 export const PRICING_BASIS_LABELS: Record<(typeof PRICING_BASES)[number], string> = {
-  all_in: "All-in (we buy fuel)",
+  all_in: "ALL IN PACKAGE",
   renters_fuel: "Renter's fuel",
 };
 export const CLIENT_TYPES = ["individual", "corporate"] as const;
@@ -116,7 +118,10 @@ export const withDriverInputSchema = z.object({
   /** `auto` = holiday if the start date is in the holiday list. */
   event: z.enum(WD_EVENTS).default("auto"),
   clientType: z.enum(CLIENT_TYPES).default("individual"),
-  corporateMarkupBps: z.number().int().min(0).max(10_000).default(0),
+  /** Mark-up on the grand total before mark-up, any client type (0 = none). */
+  markupBps: z.number().int().min(0).max(10_000).default(0),
+  /** Client withholds 2% tax: shown as a deduction from the grand total. */
+  withholdingTax: z.boolean().default(false),
   serviceArea: z.enum(SERVICE_AREAS).default("davao_region"),
   mealPerDay: optionalCentavos,
   accommodationPerDay: optionalCentavos,
@@ -126,6 +131,8 @@ export const withDriverInputSchema = z.object({
   paymentMethods: z
     .object({ rental: method, reservation: method })
     .default({ rental: "cash", reservation: "cash" }),
+  /** Card terminal fee in basis points, from Settings (0 = not charged). */
+  terminalFeeBps: z.number().int().min(0).max(10_000).default(0),
   ...rewardsInputShape,
 });
 export type WithDriverInput = z.input<typeof withDriverInputSchema>;

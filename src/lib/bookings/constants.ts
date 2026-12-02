@@ -94,11 +94,12 @@ export const PAYMENT_TYPE_DIRECTION: Record<PaymentType, PaymentDirection | null
   other: null,
 };
 
-export const PAYMENT_METHODS = ["cash", "gcash", "card", "bank", "other"] as const;
+export const PAYMENT_METHODS = ["cash", "gcash", "paymaya", "card", "bank", "other"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cash: "Cash",
   gcash: "GCash",
+  paymaya: "PayMaya",
   card: "Card",
   bank: "Bank",
   other: "Other",

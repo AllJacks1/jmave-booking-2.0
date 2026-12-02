@@ -126,7 +126,7 @@ export type HistoryImport = {
   total: number | null;
   reservationFee: number;
   deposit: number;
-  paymentMethod: "cash" | "gcash" | "card" | "bank" | "other";
+  paymentMethod: "cash" | "gcash" | "paymaya" | "card" | "bank" | "other";
 };
 
 /** One `Loyalty Log` row (Phase 3). */

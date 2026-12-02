@@ -4,12 +4,23 @@
  */
 import { z } from "zod";
 
-export const emailAttachmentRefSchema = z.object({
-  /** Rendered by the worker from the quotation's stored result. */
-  kind: z.literal("quotation_pdf"),
-  quotationId: z.uuid(),
-  filename: z.string().min(1).max(200),
-});
+export const emailAttachmentRefSchema = z.discriminatedUnion("kind", [
+  z.object({
+    /** Rendered by the worker from the quotation's stored result. */
+    kind: z.literal("quotation_pdf"),
+    quotationId: z.uuid(),
+    /** `client_copy` (default, older rows have none) or the `formal` quotation letter. */
+    variant: z.enum(["client_copy", "formal"]).default("client_copy"),
+    filename: z.string().min(1).max(200),
+  }),
+  z.object({
+    /** Vehicle Rental Agreement, rendered from the booking when sent. */
+    kind: z.literal("vra_pdf"),
+    bookingId: z.uuid(),
+    filename: z.string().min(1).max(200),
+  }),
+]);
+export type EmailAttachmentRef = z.output<typeof emailAttachmentRefSchema>;
 
 export const emailPayloadSchema = z.object({
   to: z.array(z.email()).min(1).max(5),

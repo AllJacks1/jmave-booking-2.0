@@ -478,6 +478,10 @@ export const bookings = pgTable(
     /** Cancel / no-show reason, import conflict note. */
     statusNote: text("status_note"),
     confirmWithoutRfReason: text("confirm_without_rf_reason"),
+    /** Vehicle Rental Agreement number (`VRA2026592`), allocated when the VRA is first generated. */
+    vraNumber: text("vra_number").unique(),
+    vraIssuedAt: timestamp("vra_issued_at", { withTimezone: true }),
+    vraIssuedBy: uuid("vra_issued_by").references(() => user.id, { onDelete: "set null" }),
     imported: boolean("imported").notNull().default(false),
     createdBy: uuid("created_by").references(() => user.id, { onDelete: "set null" }),
     confirmedBy: uuid("confirmed_by").references(() => user.id, { onDelete: "set null" }),

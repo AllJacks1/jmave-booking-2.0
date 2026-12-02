@@ -62,8 +62,10 @@ describe("public request → quotation form → engine", () => {
 
   it("card payment adds the terminal fee", () => {
     const search = searchSchema.parse({ service: "self_drive", startDate: "2026-12-20", startTime: "09:00", endDate: "2026-12-21", endTime: "09:00", paymentMethod: "card" });
-    const priced = priceQuote(publicQuoteForm(search, sedan, FUEL, "public_price"), { card: EXPECTED_RATE_CARD_V1, holidays: [], client: null, vehicle: null });
-    expect(publicBreakdown(priced.result).payable.some((l) => l.label.startsWith("Card terminal fee"))).toBe(true);
+    const priced = priceQuote(publicQuoteForm(search, sedan, FUEL, "public_price"), { card: EXPECTED_RATE_CARD_V1, holidays: [], client: null, vehicle: null, terminalFeeBps: 350 });
+    expect(publicBreakdown(priced.result).payable.find((l) => l.label.startsWith("Card terminal fee"))?.remark).toBe("3.5%");
+    const off = priceQuote(publicQuoteForm(search, sedan, FUEL, "public_price"), { card: EXPECTED_RATE_CARD_V1, holidays: [], client: null, vehicle: null });
+    expect(publicBreakdown(off.result).payable.some((l) => l.label.startsWith("Card terminal fee"))).toBe(false);
   });
 
   it("With Driver: matches the engine for the same window, days and distance", () => {

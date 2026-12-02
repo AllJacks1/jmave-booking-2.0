@@ -83,10 +83,11 @@ describe("Self-Drive redemption", () => {
         rewardsMode: "discount",
         rewardsPoints: 5_000,
         paymentMethods: { rental: "card", reservation: "cash", deposit: "cash" },
+        terminalFeeBps: 350,
       },
       card,
     );
-    const plain = priceSelfDrive({ ...base, paymentMethods: { rental: "card", reservation: "cash", deposit: "cash" } }, card);
+    const plain = priceSelfDrive({ ...base, paymentMethods: { rental: "card", reservation: "cash", deposit: "cash" }, terminalFeeBps: 350 }, card);
     expect(r.payable.terminalFees.rental).toBeLessThan(plain.payable.terminalFees.rental);
   });
 

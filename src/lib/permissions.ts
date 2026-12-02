@@ -48,6 +48,8 @@ export const PERMISSIONS = {
   "board.view": ALL,
   // Release / Return check-in (actual time, odometer, fuel)
   "movement.check_in": ALL,
+  // Vehicle Rental Agreement: generate, print and email it during turnover (all roles do turnover)
+  "bookings.vra": ALL,
   // Undo a recorded return (with a reason) — reverses its charges and points (Phase 3)
   "movement.undo_return": ADMIN_UP,
   // Vehicle blocks (owner use, maintenance)

@@ -36,7 +36,7 @@ export function parseWorkbook(wb: Workbook): ImportPayload {
       fleet: fleet.vehicles,
       rateCards: rates.rateCards,
       clients: clients.clients,
-      sequences: clients.sequences,
+      sequences: [...clients.sequences, ...loyalty.vraSequences],
       drivers: drivers.drivers,
       history: history.history,
       loyalty: loyalty.loyalty,

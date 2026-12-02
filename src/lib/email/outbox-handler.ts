@@ -3,9 +3,9 @@
  * attachments and hands the message to the transport.
  */
 import type { OutboxRow } from "@/db/schema";
-import { emailPayloadSchema, type EmailMessage, type EmailTransport } from "./types";
+import { emailPayloadSchema, type EmailAttachmentRef, type EmailMessage, type EmailTransport } from "./types";
 
-export type AttachmentResolver = (ref: { kind: "quotation_pdf"; quotationId: string; filename: string }) => Promise<Buffer>;
+export type AttachmentResolver = (ref: EmailAttachmentRef) => Promise<Buffer>;
 
 export function emailHandler(opts: { transport: EmailTransport; from: string | undefined; resolveAttachment: AttachmentResolver }) {
   return async (row: OutboxRow) => {

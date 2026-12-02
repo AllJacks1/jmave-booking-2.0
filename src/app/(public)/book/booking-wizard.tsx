@@ -34,12 +34,16 @@ const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP"
 const fmt = (centavos: number) => peso.format(centavos / 100);
 const dt = new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
-const PAYMENT_OPTIONS: { value: PaymentMethod; label: string }[] = [
-  { value: "cash", label: "Cash" },
-  { value: "gcash", label: "GCash" },
-  { value: "bank", label: "Bank transfer" },
-  { value: "card", label: "Card (+3.5% terminal fee)" },
-];
+/** Card shows its terminal fee only while Settings charges one. */
+function paymentOptions(terminalFeeBps: number): { value: PaymentMethod; label: string }[] {
+  return [
+    { value: "cash", label: "Cash" },
+    { value: "gcash", label: "GCash" },
+    { value: "paymaya", label: "PayMaya" },
+    { value: "bank", label: "Bank transfer" },
+    { value: "card", label: terminalFeeBps > 0 ? `Card (+${terminalFeeBps / 100}% terminal fee)` : "Card" },
+  ];
+}
 
 const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
   const h = Math.floor(i / 2);
@@ -62,7 +66,19 @@ function addDays(dateKey: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function BookingWizard({ siteKey, business, embed, today }: { siteKey: string | null; business: BusinessContact; embed: boolean; today: string }) {
+export function BookingWizard({
+  siteKey,
+  business,
+  embed,
+  today,
+  terminalFeeBps,
+}: {
+  siteKey: string | null;
+  business: BusinessContact;
+  embed: boolean;
+  today: string;
+  terminalFeeBps: number;
+}) {
   const [step, setStep] = useState<Step>("service");
   const [search, setSearch] = useState<Search | null>(null);
   const [cars, setCars] = useState<PublicVehicle[] | null>(null);
@@ -440,7 +456,7 @@ export function BookingWizard({ siteKey, business, embed, today }: { siteKey: st
                 onChange={(e) => setPayment(e.target.value as PaymentMethod)}
                 className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base md:h-10 md:text-sm dark:bg-input/30"
               >
-                {PAYMENT_OPTIONS.map((o) => (
+                {paymentOptions(terminalFeeBps).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>

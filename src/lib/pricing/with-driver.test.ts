@@ -120,10 +120,49 @@ describe("With Driver golden cases (pricing.md §7)", () => {
   });
 
   it("WD-5: WD-1 corporate 10% → 7,810", () => {
-    const r = price({ ...WD1, clientType: "corporate", corporateMarkupBps: 1000 });
+    const r = price({ ...WD1, clientType: "corporate", markupBps: 1000 });
     expect(r.total).toBe(P(7100));
-    expect(r.corporateMarkup).toBe(P(710));
+    expect(r.markup).toBe(P(710));
     expect(r.grandTotal).toBe(P(7810));
+    expect(r.withholdingTax).toBe(0);
+    expect(r.amountPayable).toBe(P(7810));
+  });
+});
+
+describe("With Driver mark-up and withholding tax", () => {
+  it("individual mark-up uses the same base as corporate", () => {
+    const r = price({ ...WD1, clientType: "individual", markupBps: 1000 });
+    expect(r.markup).toBe(P(710));
+    expect(r.grandTotal).toBe(P(7810));
+  });
+
+  it("no mark-up by default", () => {
+    const r = price(WD1);
+    expect(r.markup).toBe(0);
+    expect(r.grandTotal).toBe(r.total);
+  });
+
+  it("mark-up base includes card terminal fees", () => {
+    const r = price({ ...WD1, markupBps: 1000, terminalFeeBps: 350, reservationFee: P(500), paymentMethods: { rental: "card", reservation: "card" } });
+    const withFees = r.total + r.terminalFees.rental + r.terminalFees.reservation;
+    expect(r.markup).toBe(Math.round(withFees / 10));
+    expect(r.grandTotal).toBe(withFees + r.markup);
+  });
+
+  it("2% withholding tax is deducted from the marked-up grand total", () => {
+    const r = price({ ...WD1, clientType: "corporate", markupBps: 1000, withholdingTax: true, reservationFee: P(500) });
+    expect(r.grandTotal).toBe(P(7810));
+    expect(r.withholdingTax).toBe(P(156.2));
+    expect(r.amountPayable).toBe(P(7653.8));
+    expect(r.payable.dueToday).toBe(P(500));
+    expect(r.payable.balanceOnRelease).toBe(P(7153.8));
+  });
+
+  it("withholding tax works for an individual without mark-up", () => {
+    const r = price({ ...WD1, withholdingTax: true });
+    expect(r.grandTotal).toBe(P(7100));
+    expect(r.withholdingTax).toBe(P(142));
+    expect(r.amountPayable).toBe(P(6958));
   });
 });
 
@@ -250,6 +289,7 @@ describe("With Driver edge cases", () => {
       discount: P(100),
       reservationFee: P(1000),
       paymentMethods: { rental: "card", reservation: "card" },
+      terminalFeeBps: 350,
     });
     expect(r.total).toBe(P(7000));
     expect(r.terminalFees).toEqual({ rental: P(245), reservation: P(35) });

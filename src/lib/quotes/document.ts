@@ -5,12 +5,22 @@
  * clients or vehicles change. Carries no internal fields (no emails, notes,
  * rate card id).
  */
-import { BODY_TYPE_LABELS, CATEGORY_LABELS, SERVICE_LABELS, type BodyType, type Category, type Service } from "@/lib/pricing";
+import { BODY_TYPE_LABELS, CATEGORY_LABELS, SERVICE_LABELS, terminalFeePct, type BodyType, type Category, type Service } from "@/lib/pricing";
 import { manilaParts } from "@/lib/time";
 import type { QuoteResult } from "./engine";
 import type { QuoteForm } from "./schema";
 
-export type Business = { name: string; address: string; mobile: string; landline: string; email: string };
+export type Business = {
+  name: string;
+  address: string;
+  mobile: string;
+  landline: string;
+  email: string;
+  /** Registered company name for formal quotations (e.g. "J-MaVe Ventures Co."). */
+  legalName?: string;
+  /** Bank deposit details printed on formal quotations; blank = not printed. */
+  bankDetails?: string;
+};
 
 /** Names frozen when the quotation is saved/issued. */
 export type QuoteSnapshot = {
@@ -55,11 +65,25 @@ export type QuoteDoc = {
   clientFbName: string | null;
   /** "Wigo (Compact)" with a vehicle, else "Sedan Primo" / "Compact". */
   vehicleLabel: string;
+  /** The specific vehicle's name when one was chosen (formal quotation "Unit model"). */
+  vehicleName?: string | null;
   bodyLabel: string;
   categoryLabel: string | null;
   form: QuoteForm;
   result: QuoteResult;
+  /** The booking made from this quotation is confirmed (or later): the status reads "Confirmed". */
+  reservationConfirmed?: boolean;
 };
+
+/** Draft = formal quotation not issued yet: printable, marked DRAFT, no number. */
+export function isDraft(doc: Pick<QuoteDoc, "kind" | "status">): boolean {
+  return doc.kind === "formal" && doc.status === "draft";
+}
+
+/** Quick estimates (no number, never a client copy). */
+export function isEstimate(doc: Pick<QuoteDoc, "kind">): boolean {
+  return doc.kind === "quick";
+}
 
 export function bodyLabel(bodyType: BodyType, category: Category | null): string {
   return category ? `${BODY_TYPE_LABELS[bodyType]} ${CATEGORY_LABELS[category]}` : BODY_TYPE_LABELS[bodyType];
@@ -107,6 +131,14 @@ export function fmtDateTime(d: Date): string {
   return `${fmtDate(d)} ${fmtTime(d)}`;
 }
 
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** `September 11, 2026` (Manila), for letters. */
+export function fmtLongDate(d: Date): string {
+  const p = manilaParts(d);
+  return `${LONG_MONTHS[p.month - 1]} ${p.day}, ${p.year}`;
+}
+
 const amountFmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** 158000 → `1,580.00`; -7900 → `-79.00` (no currency sign). */
@@ -152,6 +184,28 @@ export function printedLabel(line: { code: string; label: string; remark: string
 
 export type Totals = { label: string; amount: number; strong?: boolean }[];
 
+/**
+ * With Driver mark-up is never shown to the client (decision 2026-12-02): it
+ * is folded into the rental line, the sub total and the total, so every
+ * client-facing sum still adds up. Idempotent; Self-Drive passes through.
+ */
+export function clientResult<R extends QuoteResult>(r: R): R {
+  if (r.service !== "with_driver" || !r.markup) return r;
+  const m = r.markup;
+  const i = Math.max(0, r.lines.findIndex((l) => l.code === "rental"));
+  const lines = r.lines.map((l, j) => (j === i ? { ...l, amount: l.amount + m, remark: "" } : l));
+  return { ...r, lines, subtotal: r.subtotal + m, total: r.total + m, markup: 0 };
+}
+
+export const WHT_LABEL = "Less 2% withholding tax";
+export const AMOUNT_PAYABLE_LABEL = "Amount payable";
+
+/** The highlighted With Driver total: the amount payable when 2% is withheld. */
+export function wdPayableLabel(doc: Pick<QuoteDoc, "result">): string {
+  const r = doc.result;
+  return r.service === "with_driver" && r.withholdingTax ? AMOUNT_PAYABLE_LABEL : "Grand total";
+}
+
 /** Totals block under the lines, per service (quote-documents.md §2.8, §3.6). */
 export function totalsFor(doc: Pick<QuoteDoc, "result">): Totals {
   const r = doc.result;
@@ -161,12 +215,111 @@ export function totalsFor(doc: Pick<QuoteDoc, "result">): Totals {
     out.push({ label: "Rental total", amount: r.total, strong: true });
     return out;
   }
-  const out: Totals = [{ label: "Sub total", amount: r.subtotal }];
-  if (r.terminalFees.rental) out.push({ label: "Terminal fee 3.5% (card)", amount: r.terminalFees.rental });
-  if (r.terminalFees.reservation) out.push({ label: "Terminal fee 3.5% (reservation, card)", amount: r.terminalFees.reservation });
-  if (r.corporateMarkup) out.push({ label: "Corporate mark-up", amount: r.corporateMarkup });
-  out.push({ label: "Grand total", amount: r.grandTotal, strong: true });
+  const c = clientResult(r);
+  const out: Totals = [{ label: "Sub total", amount: c.subtotal }];
+  if (c.terminalFees.rental) out.push({ label: `Terminal fee ${terminalFeePct(c.inputs)} (card)`, amount: c.terminalFees.rental });
+  if (c.terminalFees.reservation) out.push({ label: `Terminal fee ${terminalFeePct(c.inputs)} (reservation, card)`, amount: c.terminalFees.reservation });
+  out.push({ label: "Grand total", amount: c.grandTotal, strong: true });
+  if (c.withholdingTax) {
+    out.push({ label: WHT_LABEL, amount: -c.withholdingTax });
+    out.push({ label: AMOUNT_PAYABLE_LABEL, amount: c.amountPayable, strong: true });
+  }
   return out;
+}
+
+/**
+ * With Driver client copy totals (old CLIENTS COPY WDRIVER): no charge lines,
+ * only the sub total, any discount or card fee, the grand total, and the
+ * 2% withholding tax with the amount payable when the client withholds.
+ */
+export function wdClientTotals(doc: Pick<QuoteDoc, "result">): Totals {
+  const r = doc.result;
+  if (r.service !== "with_driver") return totalsFor(doc);
+  const [sub, ...rest] = totalsFor(doc);
+  return [sub, ...r.discounts.map((d) => ({ label: d.label, amount: d.amount })), ...rest];
+}
+
+/**
+ * With Driver formal quotation: one rate per travel day, like the formal
+ * quotation J-MaVe sends ("October 13: 7,200php (Within DVO rate) 12hrs").
+ * The daily rate is the sub total ÷ billing days when it splits evenly to the
+ * centavo; null when it does not (one-off lines such as carwash or the
+ * service fee can leave a remainder), and the annex then prints one row.
+ */
+export function wdDailyRate(doc: Pick<QuoteDoc, "result">): number | null {
+  const r = doc.result;
+  if (r.service !== "with_driver" || r.billingDays < 1) return null;
+  const subtotal = clientResult(r).subtotal;
+  return subtotal % r.billingDays === 0 ? subtotal / r.billingDays : null;
+}
+
+/** One row of a printed charge breakdown. `amount` null = not charged. */
+export type BreakdownRow = { label: string; remark: string; amount: number | null; less: boolean; muted: boolean };
+
+/**
+ * The old Self-Drive client copy always printed the same charge rows, in this
+ * order, so clients see what was and was not charged. Engine codes per row.
+ */
+const SD_FIXED_ROWS: { label: string; codes: string[] }[] = [
+  { label: "Rental rate", codes: ["rental"] },
+  { label: "Additional hours", codes: ["additional_hours"] },
+  { label: "Collision damage waiver (CDW)", codes: ["cdw"] },
+  { label: "Carwash", codes: ["carwash"] },
+  { label: "Delivery fee", codes: ["delivery_fee"] },
+  { label: "Pick-up fee", codes: ["pickup_fee"] },
+  { label: "OT premium", codes: ["ot_premium"] },
+  { label: "Beyond operating hours", codes: ["beyond_hours"] },
+  { label: "Hourly extension", codes: ["extension"] },
+];
+
+/**
+ * Self-Drive "Detailed breakdown of charges" (old CLIENTS COPY rows): the
+ * fixed rows (0 when not charged), then any other engine line (fuel, excess
+ * mileage, free hours…), then "Less: promo discount" and "Less: other
+ * discounts" (each actual discount listed in its remark). Reads engine lines
+ * only; every engine amount appears exactly once.
+ */
+export function sdBreakdown(doc: Pick<QuoteDoc, "result">): BreakdownRow[] | null {
+  const r = doc.result;
+  if (r.service !== "self_drive") return null;
+  const used = new Set<number>();
+  const rows: BreakdownRow[] = [];
+  for (const fixed of SD_FIXED_ROWS) {
+    const hits = r.lines.map((l, i) => ({ l, i })).filter(({ l }) => fixed.codes.includes(l.code));
+    hits.forEach(({ i }) => used.add(i));
+    if (!hits.length) {
+      rows.push({ label: fixed.label, remark: "", amount: null, less: false, muted: true });
+      continue;
+    }
+    const label = fixed.codes[0] === "rental" ? printedLabel(hits[0].l, doc) : hits.length === 1 && fixed.codes[0] === "additional_hours" ? hits[0].l.label : fixed.label;
+    rows.push({ label, remark: hits.map(({ l }) => l.remark).filter(Boolean).join("; "), amount: hits.reduce((s, { l }) => s + l.amount, 0), less: false, muted: false });
+  }
+  r.lines.forEach((l, i) => {
+    if (!used.has(i)) rows.push({ label: printedLabel(l, doc), remark: l.remark, amount: l.amount, less: l.amount < 0, muted: false });
+  });
+  const promo = r.discounts.filter((d) => d.code.startsWith("promo"));
+  const other = r.discounts.filter((d) => !d.code.startsWith("promo"));
+  for (const [label, list] of [
+    ["Less: promo discount", promo],
+    ["Less: other discounts", other],
+  ] as const) {
+    rows.push({
+      label,
+      remark: list.map((d) => (d.remark ? `${d.label}: ${d.remark}` : d.label)).join("; "),
+      amount: list.length ? list.reduce((s, d) => s + d.amount, 0) : null,
+      less: list.length > 0,
+      muted: list.length === 0,
+    });
+  }
+  return rows;
+}
+
+/** With Driver excess-hour rate as printed: `SUV ₱550.00 / hr (ALL IN PACKAGE)`. */
+export function excessHourText(doc: Pick<QuoteDoc, "result" | "bodyLabel">, basisLabel: string): string | null {
+  const r = doc.result;
+  if (r.service !== "with_driver") return null;
+  const ehr = r.supplemental.find((l) => l.code === "excess_hour");
+  return ehr ? `${doc.bodyLabel} ${fmtPeso(ehr.amount)} / hr (${basisLabel})` : null;
 }
 
 /** Self-Drive "Amounts payable" block (quote-documents.md §2.8). */
@@ -194,18 +347,18 @@ export function quoteText(doc: QuoteDoc): string {
   const head = `${doc.business.name} — ${doc.number ?? "ESTIMATE"}`;
   const sub = [SERVICE_LABELS[doc.service], doc.vehicleLabel, `${fmtShortDateTime(doc.startAt)} – ${fmtShortDateTime(doc.endAt)}`].join(" · ");
 
-  const body: [number, string][] = [...r.lines, ...r.discounts].map((l) => [l.amount, printedLabel(l, doc)]);
   const after: [number, string][] = [];
+  let body: [number, string][];
   if (r.service === "self_drive") {
+    body = [...r.lines, ...r.discounts].map((l) => [l.amount, printedLabel(l, doc)]);
     after.push([r.total, "Rental total"]);
     if (r.payable.terminalFees.rental) after.push([r.payable.terminalFees.rental, "Terminal fee (card)"]);
     if (r.payable.deposit) after.push([r.payable.deposit, "Refundable deposit"]);
   } else {
-    after.push([r.total, "Total"]);
-    const fees = r.terminalFees.rental + r.terminalFees.reservation;
-    if (fees) after.push([fees, "Terminal fee (card)"]);
-    if (r.corporateMarkup) after.push([r.corporateMarkup, "Corporate mark-up"]);
-    if (fees || r.corporateMarkup) after.push([r.grandTotal, "Grand total"]);
+    // With Driver: totals only, no charge lines (like the client copy).
+    const [sub, ...rest] = wdClientTotals(doc);
+    body = [[sub.amount, sub.label]];
+    after.push(...rest.map((t): [number, string] => [t.amount, t.label]));
   }
   const width = Math.max(...[...body, ...after].map(([a]) => fmtAmount(a).length));
   const row = ([a, label]: [number, string]) => `${fmtAmount(a).padStart(width)}  ${label}`;
@@ -217,16 +370,30 @@ export function quoteText(doc: QuoteDoc): string {
 }
 
 /** `QTN-2026-929_Juan-Dela-Cruz.pdf` / `Estimate_2026-11-23_1030.pdf` (quote-documents.md §4). */
-export function pdfFileName(doc: Pick<QuoteDoc, "number" | "clientName" | "issuedAt">, now: Date = new Date()): string {
+export function pdfFileName(
+  doc: Pick<QuoteDoc, "number" | "clientName" | "issuedAt"> & Partial<Pick<QuoteDoc, "kind" | "status">>,
+  now: Date = new Date(),
+  variant: "client_copy" | "formal" = "client_copy",
+): string {
+  const p = manilaParts(doc.issuedAt ?? now);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${p.year}-${pad(p.month)}-${pad(p.day)}_${pad(p.hour)}${pad(p.minute)}`;
+  const slug = fileSlug(doc.clientName);
+  const kind = variant === "formal" ? "Formal-Quotation" : null;
   if (!doc.number) {
-    const p = manilaParts(doc.issuedAt ?? now);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `Estimate_${p.year}-${pad(p.month)}-${pad(p.day)}_${pad(p.hour)}${pad(p.minute)}.pdf`;
+    if (doc.kind === "formal" && doc.status === "draft") {
+      return `${["DRAFT", kind, slug].filter(Boolean).join("_")}_${stamp}.pdf`;
+    }
+    return `Estimate_${stamp}.pdf`;
   }
-  const slug = (doc.clientName ?? "")
+  return `${[doc.number, kind, slug].filter(Boolean).join("_")}.pdf`;
+}
+
+/** ASCII file-name slug: `Juan Dela Cruz` → `Juan-Dela-Cruz`. */
+export function fileSlug(name: string | null | undefined): string {
+  return (name ?? "")
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^A-Za-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return slug ? `${doc.number}_${slug}.pdf` : `${doc.number}.pdf`;
 }

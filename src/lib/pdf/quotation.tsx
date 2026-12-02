@@ -1,220 +1,122 @@
 /**
- * Quotation PDFs (docs/reference/quote-documents.md §1–§3), A4 portrait,
- * rendered on request from the stored result. Server only.
+ * Quotation client copies (docs/reference/quote-documents.md §1–§3), A4
+ * portrait, rendered on request from the stored result. Content follows the
+ * old CLIENTS COPY / CLIENTS COPY WDRIVER sheets; the look is the Davao Grid
+ * PDF kit (./brand). Drafts print too, marked DRAFT. Server only.
  */
 import "server-only";
-import { existsSync } from "node:fs";
-import path from "node:path";
-import { Document, Image, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
-import type { ComponentProps, ReactNode } from "react";
-import {
-  PRICING_BASIS_LABELS,
-  SERVICE_AREA_LABELS,
-  SERVICE_LABELS,
-  WD_PACKAGE_LABELS,
-  type PriceLine,
-} from "@/lib/pricing";
+import { Document, Page, renderToBuffer, Text, View } from "@react-pdf/renderer";
+import { PRICING_BASIS_LABELS, SERVICE_AREA_LABELS, SERVICE_LABELS, WD_PACKAGE_LABELS } from "@/lib/pricing";
 import {
   durationText,
+  excessHourText,
   fmtDate,
   fmtDateTime,
   fmtPeso,
-  fmtPhone,
   fmtTime,
+  isDraft,
   printedLabel,
+  sdBreakdown,
   sdPayable,
   totalsFor,
   type QuoteDoc,
   type Totals,
+  wdClientTotals,
+  wdPayableLabel,
 } from "@/lib/quotes/document";
 import {
   CLOSING,
   DEPOSIT_NOTE,
+  DRAFT_NOTE,
   ESTIMATE_NOTE,
   FOOTER,
   NIGHT_DIFF_TEXT,
   PACKAGE_DESCRIPTIONS,
   PAYABLE_NOTE,
+  SD_CONFIRMED,
+  SD_EMPHASIS,
   SD_PENDING,
   sdBookingInfo,
   validityHours,
+  WD_CONFIRMED,
+  WD_EMPHASIS,
   WD_PENDING,
   wdBookingInfo,
 } from "@/lib/quotes/terms";
-import { registerPdfFonts } from "./fonts";
+import {
+  Band,
+  Bullets,
+  C,
+  ChargeTable,
+  Chip,
+  DocHead,
+  DraftMark,
+  Field,
+  Fields,
+  Footer,
+  Ladder,
+  Pair,
+  Rich,
+  s,
+  Section,
+  Strip,
+  type ChargeRow,
+  type LadderRow,
+} from "./brand";
 
-registerPdfFonts();
+/** Engine lines + discounts as table rows. */
+function engineRows(doc: QuoteDoc): ChargeRow[] {
+  const r = doc.result;
+  return [...r.lines, ...r.discounts].map((l) => ({ label: printedLabel(l, doc), remark: l.remark, amount: l.amount, less: l.amount < 0 }));
+}
 
-const LOGO = path.join(process.cwd(), "public", "brand", "logo.png");
+/** Map a totals list onto ladder tiers. `payable` names the row on yellow. */
+function ladder(rows: Totals, payable: string | null, payment: string[] = []): LadderRow[] {
+  return rows.map((t) => ({
+    label: t.label,
+    amount: t.amount,
+    tier: t.label === payable ? "payable" : payment.includes(t.label) ? "payment" : t.strong ? "major" : "minor",
+  }));
+}
 
-const INK = "#111827";
-const MUTED = "#6b7280";
-const LINE = "#e5e7eb";
-const ACCENT = "#b91c1c";
-
-const s = StyleSheet.create({
-  page: { fontFamily: "Geist", fontSize: 9, color: INK, paddingTop: 32, paddingBottom: 72, paddingHorizontal: 36, lineHeight: 1.35 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", borderBottomWidth: 2, borderBottomColor: ACCENT, paddingBottom: 10, marginBottom: 12 },
-  wordmark: { fontSize: 20, fontWeight: 700, color: ACCENT, letterSpacing: 0.5 },
-  logo: { width: 140, height: 48, objectFit: "contain" },
-  biz: { alignItems: "flex-end", maxWidth: 260 },
-  bizName: { fontSize: 11, fontWeight: 700 },
-  bizLine: { color: MUTED, fontSize: 8.5, textAlign: "right" },
-  titleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 10 },
-  title: { fontSize: 15, fontWeight: 700 },
-  number: { fontSize: 11, fontWeight: 700, color: ACCENT },
-  meta: { flexDirection: "row", flexWrap: "wrap", backgroundColor: "#f9fafb", borderWidth: 1, borderColor: LINE, borderRadius: 4, padding: 8, marginBottom: 12 },
-  metaCell: { width: "25%", paddingRight: 6 },
-  label: { color: MUTED, fontSize: 7.5, textTransform: "uppercase", letterSpacing: 0.4 },
-  value: { fontSize: 9, fontWeight: 600 },
-  section: { marginBottom: 10 },
-  sectionTitle: { fontSize: 9.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, color: ACCENT, marginBottom: 4 },
-  grid: { flexDirection: "row", flexWrap: "wrap" },
-  cell2: { width: "50%", paddingRight: 8, marginBottom: 4 },
-  cell3: { width: "33.33%", paddingRight: 8, marginBottom: 4 },
-  cellFull: { width: "100%", marginBottom: 4 },
-  table: { borderTopWidth: 1, borderTopColor: LINE },
-  tr: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: LINE, paddingVertical: 3 },
-  thText: { color: MUTED, fontSize: 7.5, textTransform: "uppercase" },
-  colLabel: { width: "38%", paddingRight: 6 },
-  colRemark: { width: "40%", paddingRight: 6, color: MUTED, fontSize: 8 },
-  colAmount: { width: "22%", textAlign: "right", fontFamily: "Geist" },
-  totalRow: { flexDirection: "row", justifyContent: "flex-end", paddingVertical: 2 },
-  totalLabel: { width: "40%", textAlign: "right", paddingRight: 8 },
-  totalAmount: { width: "22%", textAlign: "right" },
-  strong: { fontWeight: 700, fontSize: 10.5 },
-  badge: { alignSelf: "flex-start", paddingVertical: 2, paddingHorizontal: 8, borderRadius: 8, backgroundColor: "#fef3c7", color: "#92400e", fontSize: 8.5, fontWeight: 700, marginBottom: 4 },
-  note: { color: MUTED, fontSize: 8.5 },
-  bulletRow: { flexDirection: "row", marginBottom: 2 },
-  bullet: { width: 10 },
-  bulletText: { flex: 1 },
-  callout: { borderLeftWidth: 3, borderLeftColor: ACCENT, paddingLeft: 8, paddingVertical: 4, marginBottom: 10 },
-  footer: { position: "absolute", left: 36, right: 36, bottom: 34, borderTopWidth: 1, borderTopColor: LINE, paddingTop: 6, color: MUTED, fontSize: 7, textAlign: "center" },
-});
-
-function Header({ doc }: { doc: QuoteDoc }) {
-  const b = doc.business;
+function Callout({ children, tone = "field" }: { children: string; tone?: "field" | "ink" }) {
   return (
-    <View style={s.header} fixed>
-      {existsSync(LOGO) ? (
-        // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt
-        <Image src={LOGO} style={s.logo} />
-      ) : (
-        <Text style={s.wordmark}>{b.name}</Text>
-      )}
-      <View style={s.biz}>
-        {existsSync(LOGO) ? <Text style={s.bizName}>{b.name}</Text> : null}
-        <Text style={s.bizLine}>{b.address}</Text>
-        <Text style={s.bizLine}>
-          Mobile: {fmtPhone(b.mobile)} · Landline: {fmtPhone(b.landline)}
-        </Text>
-        <Text style={s.bizLine}>Email: {b.email}</Text>
+    <View
+      style={{ borderLeftWidth: 3, borderLeftColor: C.ink, backgroundColor: tone === "field" ? C.field : C.white, paddingVertical: 5, paddingHorizontal: 8, marginBottom: 10 }}
+      wrap={false}
+    >
+      <Text style={{ fontWeight: 600 }}>{children}</Text>
+    </View>
+  );
+}
+
+function StatusBlock({ doc, pending, confirmed, emphasis, title }: { doc: QuoteDoc; pending: string; confirmed: string; emphasis: readonly string[]; title: string }) {
+  const draft = isDraft(doc);
+  const ok = !draft && doc.reservationConfirmed === true;
+  return (
+    <Section title={title} keep>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Chip tone={draft ? "draft" : ok ? "confirmed" : "pending"}>{draft ? "Draft" : ok ? "Confirmed" : "Pending"}</Chip>
+        <Rich text={ok ? confirmed : pending} bold={emphasis} style={{ flex: 1 }} />
       </View>
-    </View>
+    </Section>
   );
 }
 
-function Footer() {
+function ValidityAndConsultant({ doc }: { doc: QuoteDoc }) {
   return (
-    <Text style={s.footer} fixed>
-      {FOOTER}
-    </Text>
-  );
-}
-
-function Field({ label, value, style = s.cell2 }: { label: string; value: ReactNode; style?: ComponentProps<typeof View>["style"] }) {
-  return (
-    <View style={style} wrap={false}>
-      <Text style={s.label}>{label}</Text>
-      <Text style={s.value}>{value === null || value === undefined || value === "" ? "—" : value}</Text>
-    </View>
-  );
-}
-
-/** `keep`: never split this section across pages (short blocks). */
-function Section({ title, children, keep = false }: { title: string; children: ReactNode; keep?: boolean }) {
-  return (
-    <View style={s.section} wrap={!keep}>
-      <Text style={s.sectionTitle} minPresenceAhead={40}>
-        {title}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
-function Meta({ doc, title }: { doc: QuoteDoc; title: string }) {
-  return (
-    <>
-      <View style={s.titleRow}>
-        <Text style={s.title}>{title}</Text>
-        <Text style={s.number}>{doc.number ?? "ESTIMATE"}</Text>
-      </View>
-      <View style={s.meta}>
-        <Field style={s.metaCell} label={doc.number ? "Quotation no." : "Estimate"} value={doc.number ?? "ESTIMATE"} />
-        <Field style={s.metaCell} label="Issued" value={doc.issuedAt ? fmtDateTime(doc.issuedAt) : null} />
-        <Field style={s.metaCell} label="Valid until" value={doc.validUntil ? fmtDateTime(doc.validUntil) : null} />
-        <Field style={s.metaCell} label="Booking consultant" value={doc.consultantName} />
-      </View>
-    </>
-  );
-}
-
-function Lines({ doc, lines }: { doc: QuoteDoc; lines: PriceLine[] }) {
-  return (
-    <View style={s.table}>
-      <View style={s.tr} fixed>
-        <Text style={[s.colLabel, s.thText]}>Item</Text>
-        <Text style={[s.colRemark, s.thText]}>Remarks</Text>
-        <Text style={[s.colAmount, s.thText]}>Amount</Text>
-      </View>
-      {lines.map((l, i) => (
-        <View key={`${l.code}-${i}`} style={s.tr} wrap={false}>
-          <Text style={s.colLabel}>{printedLabel(l, doc)}</Text>
-          <Text style={s.colRemark}>{l.remark}</Text>
-          <Text style={s.colAmount}>{fmtPeso(l.amount)}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function TotalsBlock({ rows }: { rows: Totals }) {
-  return (
-    <View wrap={false} style={{ marginTop: 4 }}>
-      {rows.map((t) => (
-        <View key={t.label} style={s.totalRow}>
-          <Text style={[s.totalLabel, t.strong ? s.strong : {}]}>{t.label}</Text>
-          <Text style={[s.totalAmount, t.strong ? s.strong : {}]}>{fmtPeso(t.amount)}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function Bullets({ items }: { items: string[] }) {
-  return (
-    <View>
-      {items.map((t) => (
-        <View key={t} style={s.bulletRow} wrap={false}>
-          <Text style={s.bullet}>•</Text>
-          <Text style={s.bulletText}>{t}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function Closing({ doc }: { doc: QuoteDoc }) {
-  return (
-    <View wrap={false} style={{ marginTop: 6 }}>
-      <View style={s.grid}>
-        <Field label="Valid until" value={doc.validUntil ? fmtDateTime(doc.validUntil) : null} />
+    <View wrap={false} style={{ marginTop: 2 }}>
+      <View style={[s.grid, { borderTopWidth: 0.6, borderTopColor: C.hair, paddingTop: 6 }]}>
+        <Field label="Quotation is valid until" value={doc.validUntil ? fmtDateTime(doc.validUntil) : isDraft(doc) ? "Set when issued" : null} />
         <Field label="Your booking consultant" value={doc.consultantName} />
       </View>
-      <Text style={{ marginTop: 6 }}>{CLOSING}</Text>
+      <Text style={{ marginTop: 4, fontWeight: 600 }}>{CLOSING}</Text>
     </View>
   );
+}
+
+function code(doc: QuoteDoc): string {
+  return doc.number ?? (isDraft(doc) ? "DRAFT" : "ESTIMATE");
 }
 
 // ---------------------------------------------------------------------------
@@ -224,108 +126,131 @@ function Closing({ doc }: { doc: QuoteDoc }) {
 function EstimateBody({ doc }: { doc: QuoteDoc }) {
   const r = doc.result;
   const f = doc.form;
+  const sd = r.service === "self_drive";
   const totals: Totals = [{ label: "Subtotal", amount: r.subtotal }, ...totalsFor(doc).filter((t) => t.label !== "Subtotal" && t.label !== "Sub total")];
   return (
     <>
-      <Meta doc={doc} title="Rental Estimate" />
+      <Band tone={sd ? "yellow" : "ink"} title="Rental Estimate" sub={SERVICE_LABELS[doc.service]} code="ESTIMATE" />
+      <Strip
+        items={[
+          ["Prepared", doc.issuedAt ? fmtDateTime(doc.issuedAt) : null],
+          ["Valid until", doc.validUntil ? fmtDateTime(doc.validUntil) : null],
+          ["Booking consultant", doc.consultantName],
+        ]}
+      />
       <Section title="Rental" keep>
-        <View style={s.grid}>
-          {doc.clientName ? <Field label="Client" value={doc.clientName} /> : null}
-          <Field label="Service" value={SERVICE_LABELS[doc.service]} />
-          <Field label="Vehicle" value={doc.vehicleLabel} />
-          <Field label="Duration" value={durationText(doc)} />
-          <Field label={doc.service === "self_drive" ? "Release" : "Start"} value={fmtDateTime(doc.startAt)} />
-          <Field label={doc.service === "self_drive" ? "Return" : "End"} value={fmtDateTime(doc.endAt)} />
-          <Field label="Destination" value={f.destination || f.dropoffPlace} />
-          {doc.service === "with_driver" ? <Field label="Pricing basis" value={PRICING_BASIS_LABELS[f.pricingBasis]} /> : null}
-        </View>
+        <Fields
+          items={[
+            ...(doc.clientName ? ([["Client", doc.clientName]] as [string, string][]) : []),
+            ["Vehicle", doc.vehicleLabel],
+            [sd ? "Release" : "Pick-up", fmtDateTime(doc.startAt)],
+            [sd ? "Return" : "Drop-off", fmtDateTime(doc.endAt)],
+            ["Duration", durationText(doc)],
+            ["Destination", f.destination || f.dropoffPlace],
+            ...(!sd ? ([["Pricing basis", PRICING_BASIS_LABELS[f.pricingBasis]]] as [string, string][]) : []),
+          ]}
+        />
       </Section>
       <Section title="Charges">
-        <Lines doc={doc} lines={[...r.lines, ...r.discounts]} />
-        <TotalsBlock rows={totals} />
+        <ChargeTable rows={engineRows(doc)} />
+        <Ladder rows={ladder(totals, sd ? "Rental total" : wdPayableLabel(doc))} />
       </Section>
-      {r.service === "self_drive" && r.payable.deposit > 0 ? (
-        <Text style={{ marginBottom: 6 }}>Refundable security deposit upon release: {fmtPeso(r.payable.deposit)}</Text>
-      ) : null}
-      <View style={s.callout} wrap={false}>
-        <Text>{ESTIMATE_NOTE}</Text>
-      </View>
-      <Text>{CLOSING}</Text>
+      {sd && r.payable.deposit > 0 ? <Text style={{ marginBottom: 8 }}>Refundable security deposit upon release: {fmtPeso(r.payable.deposit)}</Text> : null}
+      <Callout>{ESTIMATE_NOTE}</Callout>
+      <Text style={{ fontWeight: 600 }}>{CLOSING}</Text>
     </>
   );
 }
 
 // ---------------------------------------------------------------------------
-// §2 Formal — Self-Drive
+// §2 Client copy — Self-Drive (old CLIENTS COPY)
 // ---------------------------------------------------------------------------
 
 function SelfDriveBody({ doc }: { doc: QuoteDoc }) {
   const r = doc.result;
   if (r.service !== "self_drive") return null;
   const f = doc.form;
+  const rows: ChargeRow[] = (sdBreakdown(doc) ?? []).map((b) => ({ label: b.label, remark: b.remark, amount: b.amount ?? 0, less: b.less, muted: b.muted }));
+  const payable = sdPayable(doc) ?? [];
   return (
     <>
-      <Meta doc={doc} title="Self-Driven Rental Quotation" />
-      <Section title="Booking status" keep>
-        <Text style={s.badge}>Pending</Text>
-        <Text>{SD_PENDING}</Text>
-      </Section>
-      <Section title="Rental details" keep>
-        <View style={s.grid}>
-          <Field label="Booking date" value={doc.issuedAt ? fmtDate(doc.issuedAt) : null} />
-          <Field label="CDW" value={r.inputs.withCdw ? "With CDW" : "Without CDW"} />
-          <Field label="Vehicle release" value={`${fmtDate(doc.startAt)}, ${fmtTime(doc.startAt)}`} />
-          <Field label="Vehicle return" value={`${fmtDate(doc.endAt)}, ${fmtTime(doc.endAt)}`} />
-        </View>
-      </Section>
-      <Section title="Vehicle details" keep>
-        <View style={s.grid}>
-          <Field label="Car" value={doc.vehicleLabel} />
-          <Field label="Category" value={doc.categoryLabel ?? "Standard"} />
-          <Field label="Time duration" value={durationText(doc)} />
-          <Field label="Days" value={String(r.inputs.days)} />
-        </View>
-      </Section>
-      <Section title="Client details" keep>
-        <View style={s.grid}>
-          <Field label="Name" value={doc.clientName} />
-          <Field label="Facebook name" value={doc.clientFbName} />
-        </View>
-      </Section>
-      <Section title="Authorized area of use" keep>
-        <View style={s.grid}>
-          <Field label="From" value={f.areaFrom || "Davao City"} />
-          <Field label="To" value={f.destination} />
-        </View>
-      </Section>
-      <Section title="Detailed breakdown of charges">
-        <Lines doc={doc} lines={[...r.lines, ...r.discounts]} />
-        <TotalsBlock rows={totalsFor(doc)} />
-      </Section>
-      {r.payable.deposit > 0 ? (
-        <Section title="Deposit" keep>
-          <View wrap={false}>
-            <TotalsBlock rows={[{ label: "Refundable security deposit", amount: r.payable.deposit }]} />
-            <Text style={s.note}>{DEPOSIT_NOTE}</Text>
-          </View>
+      <Band tone="yellow" title="Self-Driven Rental Quotation" sub="Client copy" code={code(doc)} codeSub={isDraft(doc) ? "Not issued" : undefined} />
+      {isDraft(doc) ? <Callout tone="ink">{DRAFT_NOTE}</Callout> : null}
+      <StatusBlock doc={doc} title="Booking status" pending={SD_PENDING} confirmed={SD_CONFIRMED} emphasis={[]} />
+      <Pair>
+        <Section title="Rental details" keep>
+          <Fields
+            items={[
+              ["Booking date", doc.issuedAt ? fmtDate(doc.issuedAt) : null],
+              ["CDW", r.inputs.withCdw ? "With CDW" : "Without CDW"],
+              ["Vehicle release date", fmtDate(doc.startAt)],
+              ["Release time", fmtTime(doc.startAt)],
+              ["Return date", fmtDate(doc.endAt)],
+              ["Return time", fmtTime(doc.endAt)],
+            ]}
+          />
         </Section>
-      ) : null}
-      <Section title="Amounts payable" keep>
-        <View wrap={false}>
-          <Text style={s.note}>{PAYABLE_NOTE}</Text>
-          <TotalsBlock rows={sdPayable(doc) ?? []} />
-        </View>
+        <Section title="Vehicle details" keep>
+          <Fields
+            items={[
+              ["Car", doc.vehicleLabel],
+              ["Car category", doc.categoryLabel ?? "Standard"],
+              ["Time duration", durationText(doc)],
+              ["Days", String(r.inputs.days)],
+            ]}
+          />
+        </Section>
+      </Pair>
+      <Pair>
+        <Section title="Client details" keep>
+          <Fields
+            items={[
+              ["Name", doc.clientName],
+              ["Facebook", doc.clientFbName],
+            ]}
+          />
+        </Section>
+        <Section title="Authorized area of use" keep>
+          <Fields
+            items={[
+              ["From", f.areaFrom || "Davao City"],
+              ["To", f.destination],
+            ]}
+          />
+        </Section>
+      </Pair>
+      <Section title="Detailed breakdown of charges">
+        <ChargeTable rows={rows} cols={["Charge", "Remarks", "Amount"]} />
+        <Ladder rows={ladder(totalsFor(doc), null)} />
       </Section>
+      <Pair keep>
+        <Section title="Deposit" keep>
+          <Ladder width="100%" rows={[{ label: "Refundable security deposit", amount: r.payable.deposit, tier: "payment" }]} />
+          <Text style={[s.note, { marginTop: 4 }]}>{DEPOSIT_NOTE}</Text>
+        </Section>
+        <Section title="Amounts payable" keep>
+          <Text style={[s.note, { marginBottom: 2 }]}>{PAYABLE_NOTE}</Text>
+          <Ladder
+            width="100%"
+            rows={payable.map((t) => ({
+              label: t.label,
+              amount: t.amount,
+              tier: t.label === "Total contract value" ? "payable" : t.label === "Balance on release" ? "payment" : "minor",
+              note: t.label === "Balance on release" ? "Net of reservation and delivery fees" : t.label === "Total contract value" ? "Equals due today + balance on release" : undefined,
+            }))}
+          />
+        </Section>
+      </Pair>
       <Section title="Booking information">
-        <Bullets items={sdBookingInfo(validityHours(doc))} />
+        <Bullets items={sdBookingInfo(validityHours(doc))} bold={SD_EMPHASIS} />
       </Section>
-      <Closing doc={doc} />
+      <ValidityAndConsultant doc={doc} />
     </>
   );
 }
 
 // ---------------------------------------------------------------------------
-// §3 Formal — With Driver
+// §3 Client copy — With Driver (old CLIENTS COPY WDRIVER)
 // ---------------------------------------------------------------------------
 
 function WithDriverBody({ doc }: { doc: QuoteDoc }) {
@@ -333,64 +258,72 @@ function WithDriverBody({ doc }: { doc: QuoteDoc }) {
   if (r.service !== "with_driver") return null;
   const f = doc.form;
   const pkg = PACKAGE_DESCRIPTIONS[r.inputs.package];
-  const ehr = r.supplemental.find((l) => l.code === "excess_hour");
-  const driver = f.driverName ? [f.driverName, f.driverContact].filter(Boolean).join(" · ") : "To be assigned upon confirmation";
+  const basis = PRICING_BASIS_LABELS[r.inputs.pricingBasis];
   return (
     <>
-      <Meta doc={doc} title="Quotation — With Driver" />
-      <Section title="Reservation status" keep>
-        <Text style={s.badge}>Pending</Text>
-        <Text>{WD_PENDING}</Text>
-      </Section>
-      <View style={[s.grid, { marginBottom: 6 }]}>
-        <Field label="Booking date" value={doc.issuedAt ? fmtDate(doc.issuedAt) : null} />
-        <Field label="Travel date" value={fmtDate(doc.startAt)} />
-      </View>
+      <Band tone="ink" title="Quotation" sub="With driver · client copy" code={code(doc)} codeSub={isDraft(doc) ? "Not issued" : undefined} />
+      {isDraft(doc) ? <Callout tone="ink">{DRAFT_NOTE}</Callout> : null}
+      <StatusBlock doc={doc} title="Reservation status" pending={WD_PENDING} confirmed={WD_CONFIRMED} emphasis={WD_EMPHASIS} />
+      <Strip
+        items={[
+          ["Booking date", doc.issuedAt ? fmtDate(doc.issuedAt) : null],
+          ["Travel date", fmtDate(doc.startAt)],
+          ["Quotation number", code(doc)],
+        ]}
+      />
       <Section title="Travel details" keep>
-        <View style={s.grid}>
-          <Field style={s.cell3} label="Quotation no." value={doc.number} />
-          <Field style={{ ...s.cell3, width: "66.66%" }} label="Car" value={doc.vehicleLabel} />
-          <Field style={s.cell3} label="Pricing basis" value={PRICING_BASIS_LABELS[r.inputs.pricingBasis]} />
-          <Field style={s.cell3} label="Reserved package" value={`${r.hoursTier} consecutive hours`} />
-          <Field style={s.cell3} label="Service area" value={SERVICE_AREA_LABELS[r.inputs.serviceArea]} />
-          <Field style={s.cell3} label="Number of days" value={String(r.billingDays)} />
-          <Field style={s.cell3} label="Trip type" value={WD_PACKAGE_LABELS[r.inputs.package]} />
-        </View>
+        <Fields
+          cols={3}
+          items={[
+            ["Car", doc.vehicleLabel],
+            ["Pricing basis", basis],
+            ["Reserved package (consecutive hours)", `${r.hoursTier} hours`],
+            ["Service area", SERVICE_AREA_LABELS[r.inputs.serviceArea]],
+            ["Number of days", String(r.billingDays)],
+            ["Trip type", WD_PACKAGE_LABELS[r.inputs.package]],
+          ]}
+        />
       </Section>
       <Section title="Trip details" keep>
-        <View style={s.grid}>
-          <Field label="Pick-up place" value={f.pickupPlace} />
-          <Field label="Drop-off place" value={f.dropoffPlace || f.destination} />
-          <Field label="Pick-up date" value={fmtDate(doc.startAt)} />
-          <Field label="Drop-off date" value={fmtDate(doc.endAt)} />
-          <Field label="Pick-up time" value={fmtTime(doc.startAt)} />
-          <Field label="Scheduled return time" value={fmtTime(doc.endAt)} />
-          {f.itinerary ? <Field style={s.cellFull} label="Itinerary" value={f.itinerary} /> : null}
-        </View>
+        <Fields
+          cols={2}
+          items={[
+            ["Pick-up", f.pickupPlace],
+            ["Drop-off", f.dropoffPlace || f.destination],
+            ["Pick-up date", fmtDate(doc.startAt)],
+            ["Drop-off date", fmtDate(doc.endAt)],
+            ["Pick-up time", fmtTime(doc.startAt)],
+            ["Scheduled return time", fmtTime(doc.endAt)],
+          ]}
+        />
+        {f.itinerary ? <Field width="100%" label="Itinerary" value={f.itinerary} /> : null}
       </Section>
-      <View style={s.grid}>
-        <View style={s.cell2}>
-          <Section title="Client details" keep>
-            <Field style={s.cellFull} label="Name" value={doc.clientName} />
-          </Section>
-        </View>
-        <View style={s.cell2}>
-          <Section title="Driver details">
-            <Field style={s.cellFull} label="Driver" value={driver} />
-          </Section>
-        </View>
-      </View>
-      <Section title="Charges">
-        <Lines doc={doc} lines={[...r.lines, ...r.discounts]} />
-        <TotalsBlock rows={totalsFor(doc)} />
+      <Pair>
+        <Section title="Client details" keep>
+          <Fields cols={1} items={[["Name", doc.clientName]]} />
+        </Section>
+        <Section title="Driver details" keep>
+          <Fields
+            items={[
+              ["Name", f.driverName || "To be assigned upon confirmation"],
+              ["Contact no.", f.driverContact],
+            ]}
+          />
+        </Section>
+      </Pair>
+      {/* Totals only, no charge lines: the old CLIENTS COPY WDRIVER showed none. */}
+      <Section title="Total" keep>
+        <Ladder rows={ladder(wdClientTotals(doc), wdPayableLabel(doc))} />
       </Section>
-      <Section title="Supplemental charges (not included in the total)" keep>
-        <View style={s.grid}>
-          <Field label="Excess hour" value={ehr ? `${doc.bodyLabel} ${fmtPeso(ehr.amount)} / hr (${ehr.remark})` : null} />
-          <Field label="Night differential" value={NIGHT_DIFF_TEXT} />
-          <Field label="Parking and toll fees" value="Actual cost" />
-          <Field label="Incidental charges" value="Actual cost" />
-        </View>
+      <Section title="Supplemental charges" right="Not included in the total" keep>
+        <Fields
+          items={[
+            ["Excess hour", excessHourText(doc, basis)],
+            ["Night differential", NIGHT_DIFF_TEXT],
+            ["Parking and toll fees", "Actual cost"],
+            ["Incidental charges", "Actual cost"],
+          ]}
+        />
       </Section>
       <Section title="Booking information">
         <Bullets items={wdBookingInfo(validityHours(doc))} />
@@ -398,25 +331,21 @@ function WithDriverBody({ doc }: { doc: QuoteDoc }) {
       <Section title={`Package: ${pkg.title}`} keep>
         <Text>{pkg.text}</Text>
       </Section>
-      <Closing doc={doc} />
+      <ValidityAndConsultant doc={doc} />
     </>
   );
 }
 
 export function QuotationPdf({ doc }: { doc: QuoteDoc }) {
-  const title = doc.number ? doc.number : "Rental Estimate";
+  const title = doc.number ?? (isDraft(doc) ? "Draft quotation" : "Rental Estimate");
+  const b = doc.business;
   return (
-    <Document title={title} author={doc.business.name} creator={doc.business.name} producer={doc.business.name}>
+    <Document title={title} author={b.name} creator={b.name} producer={b.name}>
       <Page size="A4" style={s.page}>
-        <Header doc={doc} />
-        {doc.kind === "quick" || !doc.number ? (
-          <EstimateBody doc={doc} />
-        ) : doc.service === "self_drive" ? (
-          <SelfDriveBody doc={doc} />
-        ) : (
-          <WithDriverBody doc={doc} />
-        )}
-        <Footer />
+        {isDraft(doc) ? <DraftMark /> : null}
+        <DocHead business={b} />
+        {doc.kind === "quick" ? <EstimateBody doc={doc} /> : doc.service === "self_drive" ? <SelfDriveBody doc={doc} /> : <WithDriverBody doc={doc} />}
+        <Footer text={doc.kind === "quick" ? ESTIMATE_NOTE : FOOTER} left={`${b.name} · ${code(doc)}`} />
       </Page>
     </Document>
   );

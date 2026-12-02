@@ -42,9 +42,11 @@ type Props = {
   cards: { id: string; label: string }[];
   holidays: string[];
   fuelPrices: Fuel;
+  /** Card terminal fee from Settings (0 = switched off). */
+  terminalFeeBps: number;
 };
 
-const METHOD_LABELS = { cash: "Cash", gcash: "GCash", card: "Card", bank: "Bank" } as const;
+const METHOD_LABELS = { cash: "Cash", gcash: "GCash", paymaya: "PayMaya", card: "Card", bank: "Bank" } as const;
 const opts = <T extends string>(labels: Record<T, string>) => Object.entries(labels).map(([value, label]) => ({ value, label: label as string }));
 
 function run<T>(f: () => T): { result: T | null; error: string | null } {
@@ -56,7 +58,7 @@ function run<T>(f: () => T): { result: T | null; error: string | null } {
   }
 }
 
-export function Playground({ card, cards, holidays, fuelPrices }: Props) {
+export function Playground({ card, cards, holidays, fuelPrices, terminalFeeBps }: Props) {
   const router = useRouter();
   const ctx = { holidays };
   const today = manilaDateKey(new Date());
@@ -82,6 +84,7 @@ export function Playground({ card, cards, holidays, fuelPrices }: Props) {
     reservationFee: 50000,
     deposit: 200000,
     paymentMethods: { rental: "cash", reservation: "cash", deposit: "cash" },
+    terminalFeeBps,
   });
   const [wd, setWd] = useState({
     bodyType: "suv" as BodyType,
@@ -98,7 +101,9 @@ export function Playground({ card, cards, holidays, fuelPrices }: Props) {
     driverRateMode: "contract_rate" as WithDriverInput["driverRateMode"],
     event: "auto" as WithDriverInput["event"],
     clientType: "individual" as WithDriverInput["clientType"],
-    corporateMarkupPct: 0,
+    markupOn: false,
+    markupPct: 0,
+    withholdingTax: false,
     serviceArea: "davao_region" as WithDriverInput["serviceArea"],
     mealPerDay: 10000,
     accommodationPerDay: 0,
@@ -112,14 +117,16 @@ export function Playground({ card, cards, holidays, fuelPrices }: Props) {
   const wdOut = useMemo(() => {
     // End on the same day, or the next day when the end time is not after the start.
     const endDate = wd.endTime > wd.startTime ? wd.startDate : addDaysToKey(wd.startDate, 1);
+    const { markupOn, markupPct, ...rest } = wd;
     const input: WithDriverInput = {
-      ...wd,
+      ...rest,
       startAt: `${wd.startDate}T${wd.startTime}:00+08:00`,
       endAt: `${endDate}T${wd.endTime}:00+08:00`,
-      corporateMarkupBps: Math.round(wd.corporateMarkupPct * 100),
+      markupBps: markupOn ? Math.round(markupPct * 100) : 0,
+      terminalFeeBps,
     };
     return run(() => priceWithDriver(input, card.data, ctx));
-  }, [wd, card.data, holidays]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wd, card.data, holidays, terminalFeeBps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upSd = (patch: Partial<SelfDriveInput>) => setSd((s) => ({ ...s, ...patch }));
   const upWd = (patch: Partial<typeof wd>) => setWd((s) => ({ ...s, ...patch }));
@@ -233,7 +240,9 @@ export function Playground({ card, cards, holidays, fuelPrices }: Props) {
               <Sel label="Event" value={wd.event!} options={[{ value: "auto", label: "From holiday list" }, { value: "regular", label: "Regular day" }, { value: "holiday", label: "Holiday" }]} onChange={(v) => upWd({ event: v as WithDriverInput["event"] })} />
               <Sel label="Service area (15+ days)" value={wd.serviceArea!} options={opts(SERVICE_AREA_LABELS)} onChange={(v) => upWd({ serviceArea: v as WithDriverInput["serviceArea"] })} />
               <Sel label="Client type" value={wd.clientType!} options={[{ value: "individual", label: "Individual" }, { value: "corporate", label: "Corporate" }]} onChange={(v) => upWd({ clientType: v as WithDriverInput["clientType"] })} />
-              {wd.clientType === "corporate" ? <Num label="Corporate mark-up (%)" value={wd.corporateMarkupPct} step="0.5" onChange={(v) => upWd({ corporateMarkupPct: v ?? 0 })} /> : null}
+              <Check label="Add mark-up" checked={wd.markupOn} onChange={(c) => upWd({ markupOn: c })} />
+              {wd.markupOn ? <Num label="Mark-up (% of grand total)" value={wd.markupPct} step="0.5" onChange={(v) => upWd({ markupPct: v ?? 0 })} /> : null}
+              <Check label="Less 2% withholding tax" checked={wd.withholdingTax} onChange={(c) => upWd({ withholdingTax: c })} />
               <Peso label="Meal per day" value={wd.mealPerDay} onChange={(v) => upWd({ mealPerDay: v })} hint="Suggested: 8h ₱100, 10–12h ₱200, 24h ₱300" />
               <Peso label="Accommodation per day" value={wd.accommodationPerDay} onChange={(v) => upWd({ accommodationPerDay: v })} />
               <FuelInputs value={wd.fuelPrices} onChange={(f) => upWd({ fuelPrices: f })} />
@@ -266,8 +275,10 @@ export function Playground({ card, cards, holidays, fuelPrices }: Props) {
                     ["Total", wdOut.result.total, true],
                     ["Terminal fee (rental)", wdOut.result.terminalFees.rental],
                     ["Terminal fee (reservation)", wdOut.result.terminalFees.reservation],
-                    ["Corporate mark-up", wdOut.result.corporateMarkup],
+                    ["Mark-up", wdOut.result.markup],
                     ["Grand total", wdOut.result.grandTotal, true],
+                    ["Less 2% withholding tax", -wdOut.result.withholdingTax],
+                    ["Amount payable", wdOut.result.amountPayable, true],
                     ["Due today (reservation)", wdOut.result.payable.dueToday],
                     ["Balance", wdOut.result.payable.balanceOnRelease, true],
                   ]

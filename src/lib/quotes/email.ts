@@ -22,13 +22,15 @@ export const sendEmailSchema = z.object({
   id: z.uuid(),
   to: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address")),
   message: z.string().trim().max(4000, "At most 4,000 characters").default(""),
+  /** Also attach the formal quotation letter (Annex A). */
+  attachFormal: z.boolean().default(false),
 });
 export type SendEmailInput = z.input<typeof sendEmailSchema>;
 
 export const sendQuotationEmail = defineAction({
   permission: "quotes.manage",
   input: sendEmailSchema,
-  handler: async (actor, { id, to, message }) => {
+  handler: async (actor, { id, to, message, attachFormal }) => {
     const found = await getDocById(id);
     if (!found) throw new ActionError(404, "Quotation not found.");
     const { row, doc } = found;
@@ -47,11 +49,14 @@ export const sendQuotationEmail = defineAction({
       subject: content.subject,
       text: content.text,
       html: content.html,
-      attachments: [{ kind: "quotation_pdf", quotationId: row.id, filename: pdfFileName(doc) }],
+      attachments: [
+        { kind: "quotation_pdf", quotationId: row.id, variant: "client_copy", filename: pdfFileName(doc) },
+        ...(attachFormal ? [{ kind: "quotation_pdf" as const, quotationId: row.id, variant: "formal" as const, filename: pdfFileName(doc, new Date(), "formal") }] : []),
+      ],
     };
     return db.transaction(async (tx) => {
       const item = await enqueueOutbox(tx, { kind: "email", payload, entity: "quotation", entityId: row.id, createdBy: actor.id });
-      await withAudit(actor, "quotation.email", "quotation", row.id, null, { outboxId: item.id, to, number: row.number }, tx);
+      await withAudit(actor, "quotation.email", "quotation", row.id, null, { outboxId: item.id, to, number: row.number, attachFormal }, tx);
       return { outboxId: item.id };
     });
   },
@@ -71,11 +76,16 @@ export type Delivery = {
 
 /** Emails queued for a quotation, newest first. */
 export async function quotationDeliveries(quotationId: string): Promise<Delivery[]> {
+  return entityDeliveries("quotation", quotationId);
+}
+
+/** Emails queued for a record (`quotation`, `booking`), newest first. */
+export async function entityDeliveries(entity: string, entityId: string): Promise<Delivery[]> {
   const rows = await db
     .select({ o: outbox, createdByName: user.displayName })
     .from(outbox)
     .leftJoin(user, eq(user.id, outbox.createdBy))
-    .where(and(eq(outbox.entity, "quotation"), eq(outbox.entityId, quotationId), eq(outbox.kind, "email")))
+    .where(and(eq(outbox.entity, entity), eq(outbox.entityId, entityId), eq(outbox.kind, "email")))
     .orderBy(desc(outbox.createdAt))
     .limit(20);
   return rows.map(({ o, createdByName }) => ({

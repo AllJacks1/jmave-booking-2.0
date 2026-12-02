@@ -45,3 +45,25 @@ export async function nextQuotationNumber(tx: DbOrTx, service: Service, at: Date
   const key = quotationSequenceKey(service, at);
   return formatSequenceNumber(key, await nextNumber(tx, key));
 }
+
+/** `VRA2026` — Vehicle Rental Agreement sequence of the Manila year. */
+export function vraSequenceKey(at: Date): string {
+  return `VRA${manilaYear(at)}`;
+}
+
+/** `VRA2026` + 591 → `VRA2026591` (no dash, as in the old VRA series log). Zero-padded to 3. */
+export function formatVraNumber(key: string, value: number): string {
+  return `${key}${String(value).padStart(3, "0")}`;
+}
+
+/** `VRA2026591` → { key: "VRA2026", value: 591 }; null when not in that format. */
+export function parseVraNumber(text: string): { key: string; value: number } | null {
+  const m = /^VRA(\d{4})(\d{1,6})$/i.exec(text.replace(/\s+/g, ""));
+  return m ? { key: `VRA${m[1]}`, value: Number(m[2]) } : null;
+}
+
+/** Allocate the next VRA number at `at` (generation time). */
+export async function nextVraNumber(tx: DbOrTx, at: Date): Promise<string> {
+  const key = vraSequenceKey(at);
+  return formatVraNumber(key, await nextNumber(tx, key));
+}

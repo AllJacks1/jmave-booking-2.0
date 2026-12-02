@@ -22,13 +22,14 @@ export function SendEmailButton({ id, defaultTo }: { id: string; defaultTo: stri
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState(defaultTo);
   const [message, setMessage] = useState("");
+  const [attachFormal, setAttachFormal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function send() {
     setBusy(true);
     setError(null);
-    const r = await sendQuotationEmailAction({ id, to, message });
+    const r = await sendQuotationEmailAction({ id, to, message, attachFormal });
     setBusy(false);
     if (!r.ok) {
       setError(r.fieldErrors?.to?.[0] ?? r.error);
@@ -50,7 +51,7 @@ export function SendEmailButton({ id, defaultTo }: { id: string; defaultTo: stri
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Send by email</DialogTitle>
-            <DialogDescription>The quotation PDF is attached. The email is sent in the background.</DialogDescription>
+            <DialogDescription>The client copy PDF is attached. The email is sent in the background.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-2">
@@ -61,6 +62,10 @@ export function SendEmailButton({ id, defaultTo }: { id: string; defaultTo: stri
               <Label htmlFor="email-message">Message (optional)</Label>
               <Textarea id="email-message" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} />
             </div>
+            <label className="flex items-center gap-2 text-sm" htmlFor="email-formal">
+              <input id="email-formal" type="checkbox" className="size-4" checked={attachFormal} onChange={(e) => setAttachFormal(e.target.checked)} />
+              Also attach the formal quotation letter (Annex A)
+            </label>
             {error ? <p className="text-destructive text-sm">{error}</p> : null}
           </div>
           <DialogFooter>

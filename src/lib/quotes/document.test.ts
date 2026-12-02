@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EXPECTED_RATE_CARD_V1 } from "@/lib/pricing";
 import { manilaToUtc } from "@/lib/time";
 import {
+  clientResult,
   effectiveStatus,
   fmtAmount,
   fmtDateTime,
@@ -11,12 +12,14 @@ import {
   quoteText,
   sdPayable,
   vehicleLabel,
+  wdDailyRate,
+  wdPayableLabel,
   type QuoteDoc,
 } from "./document";
 import { newQuoteForm } from "./defaults";
-import { priceQuote } from "./engine";
+import { priceQuote, upgradeStoredResult } from "./engine";
 import { SD2_FORM, WD1_FORM } from "./fixtures";
-import { quoteFormSchema } from "./schema";
+import { quoteFormSchema, upgradeStoredForm } from "./schema";
 
 const BUSINESS = {
   name: "J-MaVe Cars",
@@ -98,15 +101,71 @@ describe("WD-1 through the quotation form", () => {
     const d = doc(WD1_FORM, { number: "QTN-WD2026-119" });
     expect(d.result.service === "with_driver" && d.result.grandTotal).toBe(710000);
     const t = quoteText(d);
-    expect(t).toContain("7,100.00  Total");
-    expect(t).toContain("  500.00  Service fee");
+    // With Driver copy text: totals only, no charge lines.
+    expect(t).toContain("7,100.00  Sub total");
+    expect(t).toContain("7,100.00  Grand total");
+    expect(t).not.toContain("Service fee");
     expect(t.split("\n")[1]).toBe("With Driver · Wigo (SUV Primo) · Nov 25, 8:30 AM – Nov 25, 6:30 PM");
   });
 
-  it("corporate client (auto) adds the mark-up (WD-5)", () => {
-    const form = quoteFormSchema.parse({ ...WD1_FORM, corporateMarkupPct: 10 });
+  it("mark-up switch adds the % for a corporate client (WD-5)", () => {
+    const form = quoteFormSchema.parse({ ...WD1_FORM, markupOn: true, markupPct: 10 });
     const p = priceQuote(form, { ...ctx, client: { firstRentalAt: null, clientType: "corporate" } });
     expect(p.total).toBe(781000);
+  });
+
+  it("mark-up applies to an individual too, and only when switched on", () => {
+    expect(priceQuote(quoteFormSchema.parse({ ...WD1_FORM, clientType: "individual", markupOn: true, markupPct: 10 }), ctx).total).toBe(781000);
+    expect(priceQuote(quoteFormSchema.parse({ ...WD1_FORM, clientType: "individual", markupOn: false, markupPct: 10 }), ctx).total).toBe(710000);
+  });
+});
+
+describe("With Driver mark-up and withholding tax on the client copy", () => {
+  it("mark-up is folded into the rental line and sub total, never shown", () => {
+    const d = doc({ ...WD1_FORM, markupOn: true, markupPct: 10 });
+    const t = quoteText(d);
+    expect(t.toLowerCase()).not.toContain("mark-up");
+    expect(t).toContain("7,810.00  Sub total");
+    expect(t).toContain("7,810.00  Grand total");
+    expect(wdDailyRate(d)).toBe(781000);
+
+    const raw = d.result;
+    const c = clientResult(raw);
+    if (raw.service !== "with_driver" || c.service !== "with_driver") throw new Error("with-driver expected");
+    expect(c.markup).toBe(0);
+    expect(c.lines.reduce((s, l) => s + l.amount, 0)).toBe(c.subtotal);
+    expect(c.lines.find((l) => l.code === "rental")!.amount).toBe(raw.lines.find((l) => l.code === "rental")!.amount + raw.markup);
+    expect(c.grandTotal).toBe(raw.grandTotal);
+    expect(clientResult(c)).toEqual(c);
+  });
+
+  it("2% withholding tax: deducted under the grand total, amount payable highlighted", () => {
+    const d = doc({ ...WD1_FORM, markupOn: true, markupPct: 10, withholdingTax: true });
+    const t = quoteText(d);
+    expect(t).toContain("7,810.00  Grand total");
+    expect(t).toContain("-156.20  Less 2% withholding tax");
+    expect(t).toContain("7,653.80  Amount payable");
+    expect(wdPayableLabel(d)).toBe("Amount payable");
+    expect(wdPayableLabel(doc(WD1_FORM))).toBe("Grand total");
+  });
+});
+
+describe("stored data saved before the mark-up switch", () => {
+  it("legacy corporateMarkupPct turns the switch on, except for individual clients", () => {
+    const legacy = quoteFormSchema.parse(upgradeStoredForm({ ...WD1_FORM, clientType: "auto", corporateMarkupPct: 10 }));
+    expect(legacy).toMatchObject({ markupOn: true, markupPct: 10, withholdingTax: false });
+    expect(legacy).not.toHaveProperty("corporateMarkupPct");
+    expect(quoteFormSchema.parse(upgradeStoredForm({ ...WD1_FORM, clientType: "individual", corporateMarkupPct: 10 })).markupOn).toBe(false);
+    expect(quoteFormSchema.parse(upgradeStoredForm({ ...WD1_FORM, corporateMarkupPct: 0 })).markupOn).toBe(false);
+  });
+
+  it("legacy result with corporateMarkup gains markup, no withholding tax", () => {
+    const r = doc({ ...WD1_FORM, markupOn: true, markupPct: 10 }).result;
+    if (r.service !== "with_driver") throw new Error("with-driver expected");
+    const legacy: Record<string, unknown> = { ...r, corporateMarkup: r.markup };
+    for (const k of ["markup", "withholdingTax", "amountPayable"]) delete legacy[k];
+    const up = upgradeStoredResult(legacy);
+    expect(up).toEqual(r);
   });
 });
 

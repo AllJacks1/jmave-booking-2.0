@@ -121,7 +121,7 @@ const WORDS: Record<string, string> = {
   h10: "10h",
   h8: "8h",
   rentersFuel: "Renter's fuel",
-  allIn: "All-in",
+  allIn: "ALL IN PACKAGE",
   promos: "Promos",
   aprilTiered: "April tiered",
   ...RATE_KEY_LABELS,

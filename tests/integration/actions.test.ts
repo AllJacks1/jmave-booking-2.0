@@ -26,6 +26,7 @@ const settingsInput = () => ({
   quote_validity_hours: DEFAULT_SETTINGS.quote_validity_hours,
   turnaround_buffer_minutes: DEFAULT_SETTINGS.turnaround_buffer_minutes,
   late_return_grace_minutes: DEFAULT_SETTINGS.late_return_grace_minutes,
+  terminal_fee: { ...DEFAULT_SETTINGS.terminal_fee },
 });
 
 describe.skipIf(!hasTestDb)("server actions against the database", () => {

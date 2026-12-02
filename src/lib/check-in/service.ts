@@ -52,7 +52,7 @@ const MINUTE_MS = 60_000;
 // Context
 // ---------------------------------------------------------------------------
 
-type PricingContext = {
+export type PricingContext = {
   card: RateCardData;
   bodyType: BodyType;
   pricingBasis: PricingBasis | null;
@@ -62,7 +62,7 @@ type PricingContext = {
 };
 
 /** Rate card the booking was quoted with (else the active one), body type, quoted days. */
-async function pricingContext(tx: DbOrTx, b: BookingRow): Promise<PricingContext> {
+export async function pricingContext(tx: DbOrTx, b: BookingRow): Promise<PricingContext> {
   const [v] = b.vehicleId
     ? await tx
         .select({ bodyType: vehicles.bodyType, fuelType: vehicles.fuelType, tank: vehicles.tankCapacityL })

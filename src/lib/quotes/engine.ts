@@ -29,9 +29,23 @@ export type QuoteContext = {
   holidays: readonly string[];
   client: { firstRentalAt: Date | string | null; clientType: "individual" | "corporate" } | null;
   vehicle: { bodyType: BodyType | null; fuelType: FuelType | null } | null;
+  /** Card terminal fee from Settings in basis points; 0 or missing = not charged. */
+  terminalFeeBps?: number;
 };
 
 export type QuoteResult = SelfDriveResult | WithDriverResult;
+
+/**
+ * Stored With Driver results saved before 2026-12-02 carry `corporateMarkup`
+ * and no withholding tax. Fill the current fields so old snapshots render
+ * and convert unchanged. Use on `quotations.result` read from the DB.
+ */
+export function upgradeStoredResult(stored: unknown): QuoteResult {
+  const r = stored as QuoteResult & { corporateMarkup?: number };
+  if (r.service !== "with_driver" || typeof r.markup === "number") return r;
+  const { corporateMarkup, ...rest } = r;
+  return { ...rest, markup: corporateMarkup ?? 0, withholdingTax: 0, amountPayable: r.grandTotal };
+}
 
 export type PricedQuote = {
   result: QuoteResult;
@@ -112,6 +126,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
       reservationFee: reservationFeeOf(form),
       deposit: form.deposit,
       paymentMethods: { rental: form.rentalMethod, reservation: form.reservationMethod, deposit: form.depositMethod },
+      terminalFeeBps: ctx.terminalFeeBps ?? 0,
       ...rewardsInput(form),
     };
     const result = priceSelfDrive(input, ctx.card, pricingCtx);
@@ -144,7 +159,8 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
     driverRateMode: form.driverRateMode,
     event: form.event,
     clientType,
-    corporateMarkupBps: clientType === "corporate" ? Math.round(form.corporateMarkupPct * 100) : 0,
+    markupBps: form.markupOn ? Math.round(form.markupPct * 100) : 0,
+    withholdingTax: form.withholdingTax,
     serviceArea: form.serviceArea,
     mealPerDay: form.mealPerDay,
     accommodationPerDay: form.accommodationPerDay,
@@ -152,6 +168,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
     reservationFee: reservationFeeOf(form),
     discount: form.discount,
     paymentMethods: { rental: form.rentalMethod, reservation: form.reservationMethod },
+    terminalFeeBps: ctx.terminalFeeBps ?? 0,
     ...rewardsInput(form),
   };
   const result = priceWithDriver(input, ctx.card, pricingCtx);

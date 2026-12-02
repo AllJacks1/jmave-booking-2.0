@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { formatPhPhone } from "@/lib/phone";
+import { terminalFeeBpsOf } from "@/lib/settings/schema";
 import { getSettings } from "@/lib/settings/service";
 import { manilaDateKey } from "@/lib/time";
 import { BookingWizard, ContactList, type BusinessContact } from "./booking-wizard";
@@ -19,7 +20,8 @@ export const metadata: Metadata = {
 export default async function BookPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const embed = sp.embed === "1";
-  const b = (await getSettings()).business;
+  const settings = await getSettings();
+  const b = settings.business;
   const business: BusinessContact = {
     name: b.name,
     mobile: formatPhPhone(b.mobile),
@@ -28,7 +30,7 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
     address: b.address,
   };
   const siteKey = process.env.TURNSTILE_SITE_KEY?.trim() || null;
-  const wizard = <BookingWizard siteKey={siteKey} business={business} embed={embed} today={manilaDateKey(new Date())} />;
+  const wizard = <BookingWizard siteKey={siteKey} business={business} embed={embed} today={manilaDateKey(new Date())} terminalFeeBps={terminalFeeBpsOf(settings)} />;
 
   if (embed) return <main className="p-3 sm:p-4">{wizard}</main>;
   return (

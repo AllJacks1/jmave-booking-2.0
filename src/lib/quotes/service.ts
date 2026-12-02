@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { db, type DbOrTx } from "@/db/client";
-import { clients, inquiries, loyaltyAccounts, quotations, rateCards, user, vehicles, type QuotationRow } from "@/db/schema";
+import { bookings, clients, inquiries, loyaltyAccounts, quotations, rateCards, user, vehicles, type QuotationRow } from "@/db/schema";
 import { ActionError, defineAction } from "@/lib/actions";
 import { withAudit } from "@/lib/audit";
 import { newShareToken } from "./share-token";
@@ -13,11 +13,13 @@ import { searchClients } from "@/lib/clients/service";
 import { checkAvailability, type Availability } from "@/lib/bookings/availability";
 import { holidayDates } from "@/lib/rates/service";
 import { getSettings } from "@/lib/settings/service";
+import { terminalFeeBpsOf } from "@/lib/settings/schema";
 import { maybeSendStaffIntake } from "@/lib/rework/leads";
 import { balanceOf, checkRedeemable, isExpired } from "@/lib/loyalty/ledger";
 import { addDaysToKey, manilaDateKey, manilaToUtc, startOfManilaDay } from "@/lib/time";
 import {
   bodyLabel,
+  clientResult,
   effectiveStatus,
   vehicleLabel,
   type Business,
@@ -25,7 +27,7 @@ import {
   type QuoteDoc,
   type QuoteSnapshot,
 } from "./document";
-import { priceQuote, redemptionOf, type PricedQuote, type QuoteResult } from "./engine";
+import { priceQuote, redemptionOf, upgradeStoredResult, type PricedQuote, type QuoteResult } from "./engine";
 import {
   issueSchema,
   markLostSchema,
@@ -36,6 +38,7 @@ import {
   type ClientHit,
   type QuoteForm,
   type QuoteListQuery,
+  upgradeStoredForm,
 } from "./schema";
 
 export const QUOTES_PAGE_SIZE = 50;
@@ -83,20 +86,21 @@ async function loadVehicle(executor: DbOrTx, id: string | null): Promise<Vehicle
   return v;
 }
 
-type Loaded = { card: { id: string; data: RateCardData }; client: ClientCtx | null; vehicle: VehicleCtx | null; holidays: string[] };
+type Loaded = { card: { id: string; data: RateCardData }; client: ClientCtx | null; vehicle: VehicleCtx | null; holidays: string[]; terminalFeeBps: number };
 
 async function loadContext(executor: DbOrTx, form: QuoteForm): Promise<Loaded> {
-  const [card, client, vehicle, holidays] = await Promise.all([
+  const [card, client, vehicle, holidays, settings] = await Promise.all([
     activeCard(executor),
     loadClient(executor, form.clientId),
     loadVehicle(executor, form.vehicleId),
     holidayDates(),
+    getSettings(executor),
   ]);
-  return { card, client, vehicle, holidays };
+  return { card, client, vehicle, holidays, terminalFeeBps: terminalFeeBpsOf(settings) };
 }
 
 function price(form: QuoteForm, l: Loaded): PricedQuote {
-  return priceQuote(form, { card: l.card.data, holidays: l.holidays, client: l.client, vehicle: l.vehicle });
+  return priceQuote(form, { card: l.card.data, holidays: l.holidays, client: l.client, vehicle: l.vehicle, terminalFeeBps: l.terminalFeeBps });
 }
 
 /** Price or return the engine's message (bad input is not a server error). */
@@ -503,7 +507,7 @@ async function toView(row: QuotationRow): Promise<QuotationView> {
     ...row,
     effective: effectiveStatus(row),
     consultantName: consultant[0]?.displayName ?? null,
-    form: row.imported ? null : quoteFormSchema.parse(row.inputs),
+    form: row.imported ? null : quoteFormSchema.parse(upgradeStoredForm(row.inputs)),
     revisedFromNumber: revisedFrom[0]?.number ?? null,
     revisedById: revisedBy[0]?.id ?? null,
     client: client[0] ?? null,
@@ -531,10 +535,11 @@ export function toDoc(row: QuotationRow, business: Business): QuoteDoc | null {
     clientName: snap.clientName ?? row.clientName,
     clientFbName: snap.clientFbName ?? null,
     vehicleLabel: vehicleLabel(snap.vehicleName ?? null, row.bodyType, category),
+    vehicleName: snap.vehicleName ?? null,
     bodyLabel: bodyLabel(row.bodyType, null),
     categoryLabel: category ? CATEGORY_LABELS[category] : null,
-    form: quoteFormSchema.parse(row.inputs),
-    result: row.result as QuoteResult,
+    form: quoteFormSchema.parse(upgradeStoredForm(row.inputs)),
+    result: clientResult(upgradeStoredResult(row.result)),
   };
 }
 
@@ -542,7 +547,16 @@ export async function getDocById(id: string): Promise<{ row: QuotationRow; doc: 
   const [row] = await db.select().from(quotations).where(eq(quotations.id, id));
   if (!row) return null;
   const doc = toDoc(row, (await getSettings()).business);
-  return doc ? { row, doc } : null;
+  return doc ? { row, doc: await withReservation(doc, row.id) } : null;
+}
+
+/** Booking statuses that make the client copy say "Confirmed". */
+const CONFIRMED_BOOKING = ["confirmed", "released", "returned", "closed"] as const;
+
+/** Mark the document confirmed when its booking is confirmed or later. */
+async function withReservation(doc: QuoteDoc, quotationId: string): Promise<QuoteDoc> {
+  const [b] = await db.select({ status: bookings.status }).from(bookings).where(eq(bookings.quotationId, quotationId));
+  return { ...doc, reservationConfirmed: b ? (CONFIRMED_BOOKING as readonly string[]).includes(b.status) : false };
 }
 
 /** Public share link: formal, issued at least once, matching token. */
@@ -551,7 +565,7 @@ export async function getByShareToken(token: string): Promise<{ row: QuotationRo
   const [row] = await db.select().from(quotations).where(eq(quotations.shareToken, token));
   if (!row || row.kind !== "formal" || !row.issuedAt) return null;
   const doc = toDoc(row, (await getSettings()).business);
-  return doc ? { row, doc } : null;
+  return doc ? { row, doc: await withReservation(doc, row.id) } : null;
 }
 
 /** Share link lifetime (PLAN §6.5): until 30 days after valid_until. */

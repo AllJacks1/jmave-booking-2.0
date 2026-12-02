@@ -26,6 +26,7 @@ import { enqueueReworkLead, staffUrl } from "@/lib/rework/leads";
 import { WEBSITE_DEAL_SOURCE } from "@/lib/rework/options";
 import type { LeadFacts } from "@/lib/rework/payload";
 import { getSettings } from "@/lib/settings/service";
+import { terminalFeeBpsOf } from "@/lib/settings/schema";
 import { manilaToUtc, manilaYear } from "@/lib/time";
 import { log } from "@/lib/log";
 import { clientIp, rateKey, takeRateLimit, verifyTurnstile } from "./guard";
@@ -76,7 +77,7 @@ export function windowProblem(s: Search, now: Date): Record<string, string[]> | 
   return null;
 }
 
-type Ctx = { card: { id: string; data: RateCardData }; holidays: string[]; fuelPrices: QuoteForm["fuelPrices"]; buffer: number };
+type Ctx = { card: { id: string; data: RateCardData }; holidays: string[]; fuelPrices: QuoteForm["fuelPrices"]; buffer: number; terminalFeeBps: number };
 
 async function pricingContext(executor: DbOrTx): Promise<Ctx | null> {
   const [[row], holidays, settings, buffer] = await Promise.all([
@@ -88,7 +89,7 @@ async function pricingContext(executor: DbOrTx): Promise<Ctx | null> {
   if (!row) return null;
   const parsed = rateCardDataSchema.safeParse(row.data);
   if (!parsed.success) return null;
-  return { card: { id: row.id, data: parsed.data }, holidays, fuelPrices: settings.fuel_prices_centavos, buffer };
+  return { card: { id: row.id, data: parsed.data }, holidays, fuelPrices: settings.fuel_prices_centavos, buffer, terminalFeeBps: terminalFeeBpsOf(settings) };
 }
 
 const vehicleColumns = {
@@ -135,7 +136,7 @@ export async function availableVehicles(
 
 function priceFor(search: Search, v: PublicVehicleRow, ctx: Ctx): PricedQuote {
   const form = publicQuoteForm(search, v, ctx.fuelPrices, "public_price");
-  return priceQuote(form, { card: ctx.card.data, holidays: ctx.holidays, client: null, vehicle: { bodyType: v.bodyType, fuelType: v.fuelType } });
+  return priceQuote(form, { card: ctx.card.data, holidays: ctx.holidays, client: null, vehicle: { bodyType: v.bodyType, fuelType: v.fuelType }, terminalFeeBps: ctx.terminalFeeBps });
 }
 
 function toPublicVehicle(v: PublicVehicleRow, priced: PricedQuote): PublicVehicle {
@@ -272,6 +273,7 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
         holidays: ctx.holidays,
         client: { firstRentalAt: client.firstRentalAt, clientType: client.clientType },
         vehicle: { bodyType: vehicle.bodyType, fuelType: vehicle.fuelType },
+        terminalFeeBps: ctx.terminalFeeBps,
       });
     } catch (e) {
       if (priceProblem(e) === null) throw e;

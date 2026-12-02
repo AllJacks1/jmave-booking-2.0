@@ -34,9 +34,9 @@ export function sum(lines: readonly PriceLine[]): number {
   return lines.reduce((s, l) => s + l.amount, 0);
 }
 
-/** Terminal fee (§1): card only. */
-export function terminalFee(card: RateCardData, amount: number, method: PaymentMethod): number {
-  return method === "card" ? applyBps(amount, card.terminalFeeBps) : 0;
+/** Terminal fee (§1): card only, at the rate from Settings (0 = switched off). */
+export function terminalFee(bps: number, amount: number, method: PaymentMethod): number {
+  return method === "card" && bps > 0 ? applyBps(amount, bps) : 0;
 }
 
 export function fuelPriceFor(

@@ -27,6 +27,8 @@ import {
 } from "./types";
 
 export const WD_HOURS_TIERS = [8, 10, 12, 24] as const;
+/** Expanded withholding tax the client deducts when the toggle is on (2%). */
+export const WITHHOLDING_TAX_BPS = 200;
 export type WdHoursTier = (typeof WD_HOURS_TIERS)[number];
 
 const MINUTE_MS = 60_000;
@@ -47,13 +49,19 @@ export type WithDriverResult = {
   /** Subtotal − discount. */
   total: number;
   terminalFees: { rental: number; reservation: number };
-  corporateMarkup: number;
-  /** Total + terminal fees + corporate mark-up. */
+  /** (Total + terminal fees) × mark-up %, any client type. */
+  markup: number;
+  /** Total + terminal fees + mark-up. */
   grandTotal: number;
+  /** Grand total × 2% when the client withholds tax; 0 otherwise. */
+  withholdingTax: number;
+  /** Grand total − withholding tax: what the client pays J-MaVe. */
+  amountPayable: number;
   payable: {
     reservationFee: number;
     /** Reservation fee + its terminal fee. */
     dueToday: number;
+    /** Amount payable − due today. */
     balanceOnRelease: number;
   };
   /** Excess-hour rates for the client copy; per hour, not added to the total. */
@@ -270,21 +278,22 @@ export function priceWithDriver(
   warnings.push(...rw.warnings);
 
   const terminalFees = {
-    rental: terminalFee(card, total, input.paymentMethods.rental),
-    reservation: terminalFee(card, input.reservationFee, input.paymentMethods.reservation),
+    rental: terminalFee(input.terminalFeeBps, total, input.paymentMethods.rental),
+    reservation: terminalFee(input.terminalFeeBps, input.reservationFee, input.paymentMethods.reservation),
   };
   const withFees = total + terminalFees.rental + terminalFees.reservation;
-  const corporateMarkup =
-    input.clientType === "corporate" ? applyBps(withFees, input.corporateMarkupBps) : 0;
-  if (input.clientType !== "corporate" && input.corporateMarkupBps > 0) {
-    warnings.push("Corporate mark-up ignored for an individual client.");
-  }
-  const grandTotal = withFees + corporateMarkup;
+  // Mark-up and withholding tax (pricing.md §3.4): mark-up on the grand total
+  // before mark-up, then 2% of the marked-up grand total deducted.
+  const markup = applyBps(withFees, input.markupBps);
+  const grandTotal = withFees + markup;
+  const withholdingTax = input.withholdingTax ? applyBps(grandTotal, WITHHOLDING_TAX_BPS) : 0;
+  const amountPayable = grandTotal - withholdingTax;
   const dueToday = input.reservationFee + terminalFees.reservation;
+  if (dueToday > amountPayable) warnings.push("Reservation fee exceeds the amount payable after withholding tax.");
 
   const ehr = wd.excessHourRates[input.bodyType];
   const perHour = input.pricingBasis === "all_in" ? ehr.allIn : ehr.rentersFuel;
-  const supplemental = [line("excess_hour", "Excess hour (per hour)", perHour, input.pricingBasis === "all_in" ? "All-in" : "Renter's fuel")];
+  const supplemental = [line("excess_hour", "Excess hour (per hour)", perHour, input.pricingBasis === "all_in" ? "ALL IN PACKAGE" : "Renter's fuel")];
 
   return {
     service: "with_driver",
@@ -299,12 +308,14 @@ export function priceWithDriver(
     discounts,
     total,
     terminalFees,
-    corporateMarkup,
+    markup,
     grandTotal,
+    withholdingTax,
+    amountPayable,
     payable: {
       reservationFee: input.reservationFee,
       dueToday,
-      balanceOnRelease: grandTotal - dueToday,
+      balanceOnRelease: amountPayable - dueToday,
     },
     supplemental,
     rewards: rw.redemption,

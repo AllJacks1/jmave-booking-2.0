@@ -39,8 +39,16 @@ export type RateKey = (typeof RATE_KEYS)[number];
 export const FUEL_TYPES = ["gasoline", "premium", "diesel"] as const;
 export type FuelType = (typeof FUEL_TYPES)[number];
 
-export const PAYMENT_METHODS = ["cash", "gcash", "card", "bank"] as const;
+export const PAYMENT_METHODS = ["cash", "gcash", "paymaya", "card", "bank"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/**
+ * The card terminal fee rate a result was priced with, e.g. "3.5%". Results
+ * priced before the rate moved to Settings carry no rate; they used 3.5%.
+ */
+export function terminalFeePct(inputs: { terminalFeeBps?: number }): string {
+  return `${(inputs.terminalFeeBps ?? 350) / 100}%`;
+}
 
 export const SERVICE_AREAS = ["mindanao", "davao_region", "within_davao_city"] as const;
 export type ServiceArea = (typeof SERVICE_AREAS)[number];

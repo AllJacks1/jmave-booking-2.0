@@ -86,7 +86,11 @@ export function CheckInForm({ mode, bookingId, backHref, defaults, address, refe
       for (const w of r.data.warnings) toast.warning(w, { duration: 10_000 });
       if (r.data.pointsEarned > 0) toast.success(`${r.data.pointsEarned.toLocaleString("en-PH")} loyalty points added to ${r.data.cardNo}`);
     }
-    toast.success(mode === "release" ? "Release recorded" : "Return recorded");
+    // The VRA is signed at turnover: offer it straight away.
+    toast.success(mode === "release" ? "Release recorded" : "Return recorded", {
+      action: { label: "Open VRA", onClick: () => router.push(`/bookings/${input.bookingId}#vra`) },
+      duration: 10_000,
+    });
     router.push(backHref);
     router.refresh();
   }

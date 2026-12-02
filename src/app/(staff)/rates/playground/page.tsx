@@ -4,6 +4,7 @@ import { NoAccess } from "@/components/placeholders";
 import { Card, CardContent } from "@/components/ui/card";
 import { requirePage } from "@/lib/auth/page";
 import { getRateCard, holidayDates, listRateCards } from "@/lib/rates/service";
+import { terminalFeeBpsOf } from "@/lib/settings/schema";
 import { getSettings } from "@/lib/settings/service";
 import { RatesNav } from "../rates-nav";
 import { Playground } from "./playground";
@@ -34,6 +35,7 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
           cards={cards.map((c) => ({ id: c.id, label: `v${c.version} — ${c.name} (${c.status})` }))}
           holidays={holidays}
           fuelPrices={settings.fuel_prices_centavos}
+          terminalFeeBps={terminalFeeBpsOf(settings)}
         />
       )}
     </>

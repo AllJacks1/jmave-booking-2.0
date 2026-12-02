@@ -57,6 +57,20 @@
       "when": 1795757473581,
       "tag": "0007_phase_5",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796097188708,
+      "tag": "0008_vra",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796174572687,
+      "tag": "0009_paymaya",
+      "breakpoints": true
     }
   ]
 }
