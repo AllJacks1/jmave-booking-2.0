@@ -5,7 +5,7 @@
  * clients or vehicles change. Carries no internal fields (no emails, notes,
  * rate card id).
  */
-import { BODY_TYPE_LABELS, CATEGORY_LABELS, SERVICE_LABELS, terminalFeePct, type BodyType, type Category, type Service } from "@/lib/pricing";
+import { BODY_TYPE_LABELS, CATEGORY_LABELS, SERVICE_LABELS, foldMarkupForClient, terminalFeePct, type BodyType, type Category, type Service } from "@/lib/pricing";
 import { manilaParts } from "@/lib/time";
 import type { QuoteResult } from "./engine";
 import type { QuoteForm } from "./schema";
@@ -185,16 +185,12 @@ export function printedLabel(line: { code: string; label: string; remark: string
 export type Totals = { label: string; amount: number; strong?: boolean }[];
 
 /**
- * With Driver mark-up is never shown to the client (decision 2026-12-02): it
- * is folded into the rental line, the sub total and the total, so every
- * client-facing sum still adds up. Idempotent; Self-Drive passes through.
+ * With Driver mark-up is never shown to the client (decision 2026-12-02):
+ * `foldMarkupForClient` (pricing) folds it into the rental line, the sub
+ * total and the total. Idempotent; Self-Drive passes through.
  */
 export function clientResult<R extends QuoteResult>(r: R): R {
-  if (r.service !== "with_driver" || !r.markup) return r;
-  const m = r.markup;
-  const i = Math.max(0, r.lines.findIndex((l) => l.code === "rental"));
-  const lines = r.lines.map((l, j) => (j === i ? { ...l, amount: l.amount + m, remark: "" } : l));
-  return { ...r, lines, subtotal: r.subtotal + m, total: r.total + m, markup: 0 };
+  return r.service === "with_driver" ? (foldMarkupForClient(r) as R) : r;
 }
 
 export const WHT_LABEL = "Less 2% withholding tax";

@@ -507,7 +507,7 @@ async function toView(row: QuotationRow): Promise<QuotationView> {
     ...row,
     effective: effectiveStatus(row),
     consultantName: consultant[0]?.displayName ?? null,
-    form: row.imported ? null : quoteFormSchema.parse(upgradeStoredForm(row.inputs)),
+    form: row.imported ? null : quoteFormSchema.parse(upgradeStoredForm(row.inputs, row.result)),
     revisedFromNumber: revisedFrom[0]?.number ?? null,
     revisedById: revisedBy[0]?.id ?? null,
     client: client[0] ?? null,
@@ -538,7 +538,7 @@ export function toDoc(row: QuotationRow, business: Business): QuoteDoc | null {
     vehicleName: snap.vehicleName ?? null,
     bodyLabel: bodyLabel(row.bodyType, null),
     categoryLabel: category ? CATEGORY_LABELS[category] : null,
-    form: quoteFormSchema.parse(upgradeStoredForm(row.inputs)),
+    form: quoteFormSchema.parse(upgradeStoredForm(row.inputs, row.result)),
     result: clientResult(upgradeStoredResult(row.result)),
   };
 }

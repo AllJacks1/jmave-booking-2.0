@@ -653,3 +653,18 @@ Append one entry per session. Newest last.
 - Not done: no manual browser check of the editor switches; e2e not run.
 - Decisions made (also added to §7): mark-up switch for any client type; 2% withholding deducted; legacy upgrade on read.
 - Deployed: no.
+
+### 2026-12-02 — Review fixes — With Driver mark-up and withholding tax
+
+- Built (fixes from a code review of the mark-up / withholding commit):
+  - VRA: quoted `markup` charge folds into the Rental Rate row (was printed under Other Charges as "Mark-up"); `withholding_tax` goes on Other Charges (was printed as Discount Rate).
+  - Quotation email: With Driver shows "Amount payable" when 2% is withheld (was the grand total).
+  - `upgradeStoredForm(inputs, storedResult)`: the stored result's `corporateMarkup` decides the switch, so a legacy `auto` quote for an individual client no longer gains a mark-up; client-type rule kept as fallback when there is no result.
+  - `upgradeStoredResult` also upgrades `result.inputs` (`corporateMarkupBps` → `markupBps`, `withholdingTax: false`).
+  - Mark-up fold moved into pricing (`foldMarkupForClient` in `src/lib/pricing/with-driver.ts`); `clientResult` only dispatches.
+  - Reservation-fee warning names withholding tax only when it is on.
+  - Quote editor keeps the mark-up % field visible while its value is out of range, so a hidden value cannot block pricing and draft saves.
+  - Tests for each fix.
+- Not done: no manual browser check of the editor; e2e not run.
+- Decisions made: none new.
+- Deployed: no.

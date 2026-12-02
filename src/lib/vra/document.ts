@@ -194,7 +194,10 @@ export function sumColumns(...splits: ColumnSplit[]): ColumnSplit {
   return out;
 }
 
-/** Quotation line codes per paper row. Negative quoted lines are discounts. */
+/**
+ * Quotation line codes per paper row. Negative quoted lines are discounts,
+ * except the 2% withholding tax (BIR 2307), which goes on Other Charges.
+ */
 const QUOTE_ROWS: Record<string, keyof VraDoc["rows"]> = {
   rental: "rental",
   additional_hours: "rental",
@@ -204,6 +207,8 @@ const QUOTE_ROWS: Record<string, keyof VraDoc["rows"]> = {
   driver_last_day: "rental",
   driver_standby: "rental",
   additional_hours_driver: "rental",
+  // With Driver mark-up is hidden from the client: folded into the rental rate.
+  markup: "rental",
   cdw: "cdw",
   carwash: "carwash",
   delivery_fee: "delivery",
@@ -269,7 +274,7 @@ export function buildVraDoc(input: VraInput): VraDoc {
   let cdwExt = 0;
   for (const c of input.charges) {
     if (c.source === "quote") {
-      put(c.amount < 0 ? "discount" : (QUOTE_ROWS[c.code ?? ""] ?? "other"), c);
+      put(c.code === "withholding_tax" ? "other" : c.amount < 0 ? "discount" : (QUOTE_ROWS[c.code ?? ""] ?? "other"), c);
       continue;
     }
     if (isExcessKm(c)) additionalHits.km.push(c);

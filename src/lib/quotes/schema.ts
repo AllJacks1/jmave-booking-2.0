@@ -116,16 +116,21 @@ export type QuoteFormInput = z.input<typeof quoteFormSchema>;
 
 /**
  * Stored forms saved before 2026-12-02 carry `corporateMarkupPct` (applied
- * only to corporate clients). Map it onto the mark-up switch so old quotes
- * reprice the same. Use before `quoteFormSchema.parse` on stored `inputs`.
+ * only when the resolved client type was corporate). Map it onto the mark-up
+ * switch so old quotes reprice the same. Use before `quoteFormSchema.parse`
+ * on stored `inputs`, passing the stored `result` when there is one: its
+ * `corporateMarkup` says whether the mark-up was really applied (a `clientType`
+ * of `auto` resolved to individual applied none).
  */
-export function upgradeStoredForm(inputs: unknown): unknown {
+export function upgradeStoredForm(inputs: unknown, storedResult?: unknown): unknown {
   if (!inputs || typeof inputs !== "object") return inputs;
   const o = inputs as Record<string, unknown>;
   if (!("corporateMarkupPct" in o) || "markupOn" in o) return inputs;
   const { corporateMarkupPct, ...rest } = o;
   const pct = typeof corporateMarkupPct === "number" ? corporateMarkupPct : 0;
-  return { ...rest, markupOn: pct > 0 && o.clientType !== "individual", markupPct: pct };
+  const applied = (storedResult as { corporateMarkup?: unknown } | null | undefined)?.corporateMarkup;
+  const markupOn = typeof applied === "number" ? applied > 0 : o.clientType !== "individual";
+  return { ...rest, markupOn: pct > 0 && markupOn, markupPct: pct };
 }
 export type QuoteForm = z.output<typeof quoteFormSchema>;
 

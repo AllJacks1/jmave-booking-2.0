@@ -159,10 +159,19 @@ describe("stored data saved before the mark-up switch", () => {
     expect(quoteFormSchema.parse(upgradeStoredForm({ ...WD1_FORM, corporateMarkupPct: 0 })).markupOn).toBe(false);
   });
 
+  it("legacy auto client type follows the stored result: no mark-up applied = switch off", () => {
+    const form = { ...WD1_FORM, clientType: "auto", corporateMarkupPct: 10 };
+    expect(quoteFormSchema.parse(upgradeStoredForm(form, { service: "with_driver", corporateMarkup: 0 })).markupOn).toBe(false);
+    expect(quoteFormSchema.parse(upgradeStoredForm(form, { service: "with_driver", corporateMarkup: 71000 })).markupOn).toBe(true);
+  });
+
   it("legacy result with corporateMarkup gains markup, no withholding tax", () => {
     const r = doc({ ...WD1_FORM, markupOn: true, markupPct: 10 }).result;
     if (r.service !== "with_driver") throw new Error("with-driver expected");
-    const legacy: Record<string, unknown> = { ...r, corporateMarkup: r.markup };
+    const legacyInputs: Record<string, unknown> = { ...r.inputs, corporateMarkupBps: r.inputs.markupBps };
+    delete legacyInputs.markupBps;
+    delete legacyInputs.withholdingTax;
+    const legacy: Record<string, unknown> = { ...r, inputs: legacyInputs, corporateMarkup: r.markup };
     for (const k of ["markup", "withholdingTax", "amountPayable"]) delete legacy[k];
     const up = upgradeStoredResult(legacy);
     expect(up).toEqual(r);

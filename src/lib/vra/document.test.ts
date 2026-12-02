@@ -99,6 +99,15 @@ describe("buildVraDoc", () => {
     expect(d.overview.totalDue).toBe(d.ledger.charges);
   });
 
+  it("With Driver mark-up folds into the rental row; 2% withholding goes on Other Charges, not Discount", () => {
+    const q = (code: string, label: string, amount: number) => ({ kind: "quoted", code, label, amount, source: "quote" as const, createdAt: at("2026-11-20T02:00:00Z") });
+    const d = buildVraDoc(input({ charges: [q("rental", "Rental rate", 158_000), q("markup", "Mark-up", 15_800), q("withholding_tax", "Less 2% withholding tax", -3_476)] }));
+    expect(d.rows.rental.releasing).toBe(173_800);
+    expect(d.rows.discount.releasing).toBeNull();
+    expect(d.rows.other).toMatchObject({ releasing: -3_476, detail: "Less 2% withholding tax" });
+    expect(JSON.stringify(d.rows).toLowerCase()).not.toContain("mark-up");
+  });
+
   it("file name", () => {
     expect(vraFileName(buildVraDoc(input()))).toBe("VRA2026001_QTN-2026-900.pdf");
   });
