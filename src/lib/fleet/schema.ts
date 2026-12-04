@@ -69,3 +69,4 @@ export const vehicleSchema = z
 
 export type VehicleInput = z.input<typeof vehicleSchema>;
 export const updateVehicleSchema = z.object({ id: z.uuid(), vehicle: vehicleSchema });
+export const deleteVehicleSchema = z.object({ id: z.uuid() });

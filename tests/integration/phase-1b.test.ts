@@ -2,9 +2,9 @@ import { hasTestDb } from "./env";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, db } from "@/db/client";
-import { auditLog, clients, importRuns, numberSequences, rateCards, vehicles } from "@/db/schema";
+import { auditLog, clients, importRuns, numberSequences, rateCards, vehicleBlocks, vehicles } from "@/db/schema";
 import { createClient, searchClients, setBlacklist, updateClient } from "@/lib/clients/service";
-import { createVehicle, updateVehicle } from "@/lib/fleet/service";
+import { createVehicle, deleteVehicle, updateVehicle } from "@/lib/fleet/service";
 import { commitImport, previewUpload, validateUpload } from "@/lib/import/service";
 import { EXPECTED_RATE_CARD_V1 } from "@/lib/pricing/expected-v1";
 import { activateRateCard, addHoliday, createDraft, getActiveRateCard, listHolidays, removeHoliday, reviseActiveRateCard, updateDraft } from "@/lib/rates/service";
@@ -260,6 +260,34 @@ describe.skipIf(!hasTestDb)("Phase 1b against the database", () => {
       expect(await updateVehicle(admin, { id: r.data.id, vehicle: v })).toMatchObject({ ok: false, status: 403 });
       expect(await updateVehicle(sa, { id: r.data.id, vehicle: { ...v, ownership: "operator" } })).toMatchObject({ ok: false, status: 400 });
       expect(await updateVehicle(sa, { id: r.data.id, vehicle: { ...v, ownership: "hired", active: false } })).toMatchObject({ ok: true });
+    });
+
+    it("only Super Admin deletes; a vehicle with history is 409; delete is audited", async () => {
+      const sa = await makeUser("super_admin");
+      const admin = await makeUser("admin");
+      const free = await createVehicle(sa, { displayName: "Spare Car", plate: "TST 9010" });
+      const used = await createVehicle(sa, { displayName: "Used Car", plate: "TST 9011" });
+      if (!free.ok || !used.ok) throw new Error("setup failed");
+      await db.insert(vehicleBlocks).values({
+        vehicleId: used.data.id,
+        kind: "maintenance",
+        startAt: new Date("2026-01-01T00:00:00Z"),
+        endAt: new Date("2026-01-02T00:00:00Z"),
+        reason: "Test block",
+      });
+
+      expect(await deleteVehicle(admin, { id: free.data.id })).toMatchObject({ ok: false, status: 403 });
+      expect(await deleteVehicle(sa, { id: used.data.id })).toMatchObject({ ok: false, status: 409 });
+      expect(await deleteVehicle(sa, { id: free.data.id })).toMatchObject({ ok: true });
+      expect(await deleteVehicle(sa, { id: free.data.id })).toMatchObject({ ok: false, status: 404 });
+
+      expect(await db.select().from(vehicles).where(eq(vehicles.id, free.data.id))).toHaveLength(0);
+      expect(await db.select().from(vehicles).where(eq(vehicles.id, used.data.id))).toHaveLength(1);
+      const audits = await db
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.action, "vehicle.delete"), eq(auditLog.entityId, free.data.id)));
+      expect(audits).toHaveLength(1);
     });
   });
 });

@@ -319,6 +319,7 @@ External calls (Rework, email) never run inside a user request. The request writ
 | 2026-12-02 | 2% withholding tax: a switch on With Driver quotes, any client type, computed on the marked-up grand total and **deducted** (client withholds, BIR 2307). Result fields `withholdingTax`, `amountPayable`; balance on release = amount payable − due today. Booking charges add a negative `withholding_tax` row, so charges sum to the amount payable and the balance closes at 0. |
 | 2026-12-02 | Stored data before the mark-up switch: `upgradeStoredForm` maps `corporateMarkupPct` to `markupOn` (on when > 0 and client type is not individual) + `markupPct`; `upgradeStoredResult` maps `corporateMarkup` to `markup` with no withholding. No DB migration. |
 | 2026-12-01 | Documents: every PDF uses the Davao Grid kit (`src/lib/pdf/brand.tsx`: logo, yellow/ink bands, Archivo from `@fontsource/archivo` with Latin-Ext/Geist glyph fallback). Drafts print (client copy + formal letter, marked DRAFT; staff route allows any priced quotation; `?inline=1` view/print, `?doc=formal` letter). Client copies follow the old CLIENTS COPY content (fixed Self-Drive breakdown rows, Confirmed status from the booking, split driver details, 3.5% terminal fee row). New formal quotation = cover letter + conforme + Annex A (staff only; addressee from the client record; `contactDesignation` on the form; settings `business.legalName`/`bankDetails`). "ALL IN PACKAGE" replaces "All-in (we buy fuel)". VRA: `bookings.vra_number` (`VRA{YYYY}{NNN}`, sequence `VRA{YYYY}`, continued from `VRA series Log` on import), generated from confirmed on (permission `bookings.vra`, all roles), PDF from the old `VRA Template` tab (no VRA PDF sample was supplied), email via outbox (`vra_pdf` attachment). |
+| 2026-12-04 | Delete a vehicle: Super Admin only, gated by the existing `records.hard_delete` (not a new `fleet.delete`). Hard delete in one transaction with audit `vehicle.delete` (before row kept). A vehicle referenced by bookings, blocks, holds or movement events is refused with 409 ("set it inactive instead"), from the existing `ON DELETE RESTRICT` FKs; quotations and inquiries that named it lose the link (`SET NULL`, unchanged). Confirmation is a browser `confirm()`, like other one-click destructive actions. |
 
 ## 8. Open questions (build with the default; confirm with the owner when possible)
 
@@ -667,4 +668,16 @@ Append one entry per session. Newest last.
   - Tests for each fix.
 - Not done: no manual browser check of the editor; e2e not run.
 - Decisions made: none new.
+- Deployed: no.
+
+### 2026-12-04 — Fleet follow-up — Delete a vehicle (Super Admin)
+
+- Built:
+  - `deleteVehicle` service (`src/lib/fleet/service.ts`, permission `records.hard_delete`), `deleteVehicleAction`, `deleteVehicleSchema`.
+  - Fleet table: red trash button per row for Super Admin, browser confirm, toast on success or error.
+  - 409 when the vehicle has bookings, blocks, holds or movement events (Postgres `23001` restrict / `23503` FK violation); 404 when already gone; audit `vehicle.delete`.
+  - Postgres error code lookup now walks the whole `cause` chain (drizzle wraps driver errors).
+  - Integration test: Admin 403, vehicle with a block 409, delete ok + audited, second delete 404.
+- Not done: no manual browser check of the button; e2e not run.
+- Decisions made (also added to §7): reuse `records.hard_delete`; refuse instead of cascading when history exists.
 - Deployed: no.
