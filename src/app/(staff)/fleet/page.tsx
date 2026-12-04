@@ -13,6 +13,7 @@ export default async function FleetPage() {
   if (!allowed) return <NoAccess />;
   const rows = await listVehicles();
   const canEdit = can(user, "fleet.edit");
+  const canDelete = can(user, "records.hard_delete");
   return (
     <>
       <PageHeader
@@ -21,6 +22,7 @@ export default async function FleetPage() {
       />
       <FleetTable
         canEdit={canEdit}
+        canDelete={canDelete}
         vehicles={rows.map((v) => ({ ...v, createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString() }))}
       />
     </>

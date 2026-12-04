@@ -1,7 +1,8 @@
 "use client";
 
-import { PencilIcon, PlusIcon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,14 +11,37 @@ import type { VehicleRow } from "@/db/schema";
 import { FUEL_TYPE_LABELS, OWNERSHIP_LABELS } from "@/lib/fleet/schema";
 import { BODY_TYPE_LABELS, CATEGORY_LABELS, type Category } from "@/lib/pricing/types";
 import { publicCategory } from "@/lib/public/quote-form";
+import { deleteVehicleAction } from "./actions";
 import { VehicleFormDialog } from "./vehicle-form-dialog";
 
 export type VehicleItem = Omit<VehicleRow, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
 
-export function FleetTable({ vehicles, canEdit }: { vehicles: VehicleItem[]; canEdit: boolean }) {
+export function FleetTable({
+  vehicles,
+  canEdit,
+  canDelete,
+}: {
+  vehicles: VehicleItem[];
+  canEdit: boolean;
+  canDelete: boolean;
+}) {
   const [editing, setEditing] = useState<VehicleItem | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const activeCount = vehicles.filter((v) => v.active).length;
+  const showActions = canEdit || canDelete;
+
+  async function onDelete(v: VehicleItem) {
+    if (!confirm(`Delete ${v.displayName}${v.plate ? ` (${v.plate})` : ""}? This cannot be undone.`)) return;
+    setDeletingId(v.id);
+    const result = await deleteVehicleAction({ id: v.id });
+    setDeletingId(null);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success("Vehicle deleted");
+  }
 
   return (
     <>
@@ -44,7 +68,7 @@ export function FleetTable({ vehicles, canEdit }: { vehicles: VehicleItem[]; can
               <TableHead className="hidden md:table-cell">Tank</TableHead>
               <TableHead>Ownership</TableHead>
               <TableHead>Status</TableHead>
-              {canEdit ? <TableHead className="w-12" /> : null}
+              {showActions ? <TableHead className="w-12" /> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -80,11 +104,27 @@ export function FleetTable({ vehicles, canEdit }: { vehicles: VehicleItem[]; can
                   {v.operatorName ? <div className="text-xs text-muted-foreground">{v.operatorName}</div> : null}
                 </TableCell>
                 <TableCell>{v.active ? <Badge variant="secondary">Active</Badge> : <Badge variant="outline">Inactive</Badge>}</TableCell>
-                {canEdit ? (
+                {showActions ? (
                   <TableCell>
-                    <Button variant="ghost" size="icon" aria-label={`Edit ${v.displayName}`} onClick={() => setEditing(v)}>
-                      <PencilIcon />
-                    </Button>
+                    <div className="flex justify-end gap-1">
+                      {canEdit ? (
+                        <Button variant="ghost" size="icon" aria-label={`Edit ${v.displayName}`} onClick={() => setEditing(v)}>
+                          <PencilIcon />
+                        </Button>
+                      ) : null}
+                      {canDelete ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-destructive hover:text-destructive"
+                          aria-label={`Delete ${v.displayName}`}
+                          disabled={deletingId === v.id}
+                          onClick={() => onDelete(v)}
+                        >
+                          <Trash2Icon />
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 ) : null}
               </TableRow>

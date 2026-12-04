@@ -4,15 +4,28 @@ import { db } from "@/db/client";
 import { vehicles, type VehicleRow } from "@/db/schema";
 import { ActionError, defineAction } from "@/lib/actions";
 import { withAudit } from "@/lib/audit";
-import { updateVehicleSchema, vehicleSchema } from "./schema";
+import { deleteVehicleSchema, updateVehicleSchema, vehicleSchema } from "./schema";
 
 export async function listVehicles(): Promise<VehicleRow[]> {
   return db.select().from(vehicles).orderBy(asc(vehicles.sortOrder), asc(vehicles.displayName));
 }
 
+/** Postgres SQLSTATE from the error or any error in its `cause` chain (drizzle wraps driver errors). */
+function pgCode(err: unknown): string | undefined {
+  for (let e = err as { code?: unknown; cause?: unknown } | undefined, i = 0; e && i < 5; e = e.cause as typeof e, i++) {
+    if (typeof e.code === "string" && /^[0-9A-Z]{5}$/.test(e.code)) return e.code;
+  }
+  return undefined;
+}
+
 function isUniqueViolation(err: unknown): boolean {
-  const e = err as { code?: string; cause?: { code?: string } };
-  return e?.code === "23505" || e?.cause?.code === "23505";
+  return pgCode(err) === "23505";
+}
+
+function isForeignKeyViolation(err: unknown): boolean {
+  // 23503 foreign_key_violation (NO ACTION), 23001 restrict_violation (ON DELETE RESTRICT)
+  const code = pgCode(err);
+  return code === "23503" || code === "23001";
 }
 
 export const createVehicle = defineAction({
@@ -46,6 +59,33 @@ export const updateVehicle = defineAction({
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw new ActionError(409, "Another vehicle has this plate.", { "vehicle.plate": ["Already used"] });
+      throw err;
+    }
+  },
+});
+
+/**
+ * Hard delete, Super Admin only (`records.hard_delete`). Bookings, blocks, holds
+ * and movement events keep the vehicle (FK restrict), so a vehicle with any of
+ * those is refused with 409: set it inactive instead. Quotations and inquiries
+ * that named the vehicle lose the link (FK set null).
+ */
+export const deleteVehicle = defineAction({
+  permission: "records.hard_delete",
+  input: deleteVehicleSchema,
+  handler: async (actor, { id }) => {
+    try {
+      return await db.transaction(async (tx) => {
+        const [before] = await tx.select().from(vehicles).where(eq(vehicles.id, id)).for("update");
+        if (!before) throw new ActionError(404, "Vehicle not found.");
+        await tx.delete(vehicles).where(eq(vehicles.id, id));
+        await withAudit(actor, "vehicle.delete", "vehicle", id, before, null, tx);
+        return { id };
+      });
+    } catch (err) {
+      if (isForeignKeyViolation(err)) {
+        throw new ActionError(409, "This vehicle has bookings, blocks or movement history. Set it inactive instead.");
+      }
       throw err;
     }
   },
