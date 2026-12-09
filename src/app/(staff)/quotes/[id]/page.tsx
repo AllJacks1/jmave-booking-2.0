@@ -13,6 +13,7 @@ import { fmtDateTime, quoteText } from "@/lib/quotes/document";
 import { quotationDeliveries } from "@/lib/quotes/email";
 import { requireQuotesPage } from "@/lib/quotes/page";
 import { getQuotation, listVehiclesForQuotes, toDoc } from "@/lib/quotes/service";
+import { activeCatalog, catalogOfCard } from "@/lib/rates/service";
 import { getSettings } from "@/lib/settings/service";
 import { QuoteEditor } from "../quote-editor";
 import { ImportedQuote } from "./imported-quote";
@@ -49,7 +50,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   }
 
   if ((q.kind === "quick" || q.status === "draft") && q.form) {
-    const vehicles = await listVehiclesForQuotes();
+    const [vehicles, catalog] = await Promise.all([listVehiclesForQuotes(), activeCatalog()]);
     return (
       <>
         <PageHeader
@@ -62,6 +63,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           id={q.id}
           initial={q.form}
           vehicles={vehicles}
+          catalog={catalog}
           initialClient={
             q.client
               ? {
@@ -84,7 +86,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     );
   }
 
-  const doc = toDoc(q, settings.business);
+  const doc = toDoc(q, settings.business, await catalogOfCard(q.rateCardId));
   if (!doc) notFound();
   const [booking, deliveries] = await Promise.all([bookingForQuotation(q.id), q.kind === "formal" ? quotationDeliveries(q.id) : Promise.resolve([])]);
   const emailable = q.kind === "formal" && (q.effective === "issued" || q.effective === "accepted");

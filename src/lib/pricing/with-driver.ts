@@ -17,10 +17,9 @@ import { withDriverInputSchema, type WithDriverInput, type WithDriverParsed } fr
 import { applyBps, ceilTo, mulDiv, remarkNumber, remarkPesos } from "./math";
 import type { RateCardData } from "./rate-card";
 import { rewardsLines, type RewardsRedemption } from "./rewards";
+import { bodyTypeLabel, rateKeyFor, vehicleCatalog } from "./catalog";
 import {
-  BODY_TYPE_LABELS,
   PricingInputError,
-  rateKeyFor,
   SERVICE_AREA_LABELS,
   type PriceLine,
   type PricingContext,
@@ -114,8 +113,9 @@ export function priceWithDriver(
 ): WithDriverResult {
   const input = parseInput(withDriverInputSchema, rawInput);
   const wd = card.withDriver;
+  // Resolve the row first: an unknown body type or category is a PricingInputError.
+  const key = rateKeyFor(input.bodyType, input.category, card);
   const cls = card.vehicleClasses[input.bodyType];
-  const key = rateKeyFor(input.bodyType, input.category);
   const warnings: string[] = [];
   const lines: PriceLine[] = [];
 
@@ -162,7 +162,7 @@ export function priceWithDriver(
   lines.push(line("cdw", "CDW", cdw, timesRemark(cls.cdwPerDay, billingDays, cdw)));
 
   // 4. Carwash
-  lines.push(line("carwash", "Carwash", cls.carwash, `${BODY_TYPE_LABELS[input.bodyType]} carwash`));
+  lines.push(line("carwash", "Carwash", cls.carwash, `${bodyTypeLabel(vehicleCatalog(card), input.bodyType)} carwash`));
 
   // 5. Driver's fee (§3.3)
   const band = distanceBand(card, input.oneWayDistanceKm);
@@ -220,7 +220,7 @@ export function priceWithDriver(
 
   // 9. Fuel (all-in only)
   if (input.pricingBasis === "all_in" && input.oneWayDistanceKm > 0) {
-    const { price } = fuelPriceFor(input.bodyType, input.fuelType, input.fuelPrices);
+    const { price } = fuelPriceFor(card, input.bodyType, input.fuelType, input.fuelPrices);
     const amount = fuelCost(input.oneWayDistanceKm, wd.fuelFactorTenths, cls.kmPerLiter, price);
     if (amount > 0) {
       lines.push(line("fuel", "Fuel", amount, fuelRemark(input.oneWayDistanceKm, wd.fuelFactorTenths, cls.kmPerLiter, price)));

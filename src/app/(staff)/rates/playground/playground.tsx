@@ -12,10 +12,8 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatPeso } from "@/lib/money";
 import {
-  BODY_CATEGORIES,
-  BODY_TYPE_LABELS,
-  BODY_TYPES,
-  CATEGORY_LABELS,
+  findBody,
+  vehicleCatalog,
   DRIVER_RATE_MODE_LABELS,
   DRIVING_TERM_LABELS,
   OT_SLOT_LABELS,
@@ -130,7 +128,15 @@ export function Playground({ card, cards, holidays, fuelPrices, terminalFeeBps }
 
   const upSd = (patch: Partial<SelfDriveInput>) => setSd((s) => ({ ...s, ...patch }));
   const upWd = (patch: Partial<typeof wd>) => setWd((s) => ({ ...s, ...patch }));
-  const catsFor = (b: BodyType) => BODY_CATEGORIES[b];
+  const catalog = vehicleCatalog(card.data);
+  const catsFor = (b: BodyType) => findBody(catalog, b)?.categories ?? [];
+  const hasBase = (b: BodyType) => findBody(catalog, b)?.baseRow ?? false;
+  /** Default category when the body type changes: none for a body type with its own row, else the second (Primo) or first. */
+  const defaultCat = (b: BodyType): Category | null => (hasBase(b) ? null : (catsFor(b)[1]?.key ?? catsFor(b)[0]?.key ?? null));
+  const catOptions = (b: BodyType, wd: boolean) => [
+    ...(hasBase(b) && catsFor(b).length ? [{ value: "", label: "Standard" }] : []),
+    ...catsFor(b).map((c) => ({ value: c.key, label: wd && c.key === "budgetmile" ? "Regular (Budgetmile)" : c.label })),
+  ];
 
   return (
     <div className="flex flex-col gap-4">
@@ -161,8 +167,8 @@ export function Playground({ card, cards, holidays, fuelPrices, terminalFeeBps }
               <CardTitle>Inputs</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
-              <Sel label="Body type" value={sd.bodyType} options={BODY_TYPES.map((b) => ({ value: b, label: BODY_TYPE_LABELS[b] }))} onChange={(v) => upSd({ bodyType: v as BodyType, category: catsFor(v as BodyType)[1] ?? catsFor(v as BodyType)[0] ?? null })} />
-              <Sel label="Category" value={sd.category ?? ""} disabled={catsFor(sd.bodyType).length === 0} options={catsFor(sd.bodyType).map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} onChange={(v) => upSd({ category: v as Category })} />
+              <Sel label="Body type" value={sd.bodyType} options={catalog.bodies.map((b) => ({ value: b.key, label: b.label }))} onChange={(v) => upSd({ bodyType: v, category: defaultCat(v) })} />
+              <Sel label="Category" value={sd.category ?? ""} disabled={catsFor(sd.bodyType).length === 0} options={catOptions(sd.bodyType, false)} onChange={(v) => upSd({ category: v || null })} />
               <Sel label="Hours" value={String(sd.hoursTier)} options={[24, 12, 8].map((h) => ({ value: String(h), label: `${h} hours` }))} onChange={(v) => upSd({ hoursTier: Number(v) as 8 | 12 | 24 })} />
               <Num label="Days" value={sd.days} onChange={(v) => upSd({ days: v ?? 0 })} />
               <Sel label="Additional hours block" value={String(sd.additionalHoursBlock ?? "")} options={[{ value: "", label: "None" }, { value: "8", label: "8 hours" }, { value: "12", label: "12 hours" }]} onChange={(v) => upSd({ additionalHoursBlock: v ? (Number(v) as 8 | 12) : null })} />
@@ -217,8 +223,8 @@ export function Playground({ card, cards, holidays, fuelPrices, terminalFeeBps }
               <CardTitle>Inputs</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
-              <Sel label="Body type" value={wd.bodyType} options={BODY_TYPES.map((b) => ({ value: b, label: BODY_TYPE_LABELS[b] }))} onChange={(v) => upWd({ bodyType: v as BodyType, category: catsFor(v as BodyType)[1] ?? catsFor(v as BodyType)[0] ?? null })} />
-              <Sel label="Category" value={wd.category ?? ""} disabled={catsFor(wd.bodyType).length === 0} options={catsFor(wd.bodyType).map((c) => ({ value: c, label: c === "budgetmile" ? "Regular (Budgetmile)" : CATEGORY_LABELS[c] }))} onChange={(v) => upWd({ category: v as Category })} />
+              <Sel label="Body type" value={wd.bodyType} options={catalog.bodies.map((b) => ({ value: b.key, label: b.label }))} onChange={(v) => upWd({ bodyType: v, category: defaultCat(v) })} />
+              <Sel label="Category" value={wd.category ?? ""} disabled={catsFor(wd.bodyType).length === 0} options={catOptions(wd.bodyType, true)} onChange={(v) => upWd({ category: v || null })} />
               <Field label="Start date" id="wd-start-date">
                 <Input id="wd-start-date" type="date" value={wd.startDate} onChange={(e) => upWd({ startDate: e.target.value })} />
               </Field>

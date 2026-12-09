@@ -2,7 +2,7 @@
 
 import { ClipboardCopyIcon, FileDownIcon, FileTextIcon, Loader2Icon, PrinterIcon, SaveIcon, SendIcon, TriangleAlertIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type Control, type FieldPath } from "react-hook-form";
 import { toast } from "sonner";
 import { NumberField, PesoField, SwitchField, TextareaField, TextField } from "@/components/form-fields";
@@ -16,10 +16,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  BODY_CATEGORIES,
-  BODY_TYPE_LABELS,
-  BODY_TYPES,
-  CATEGORY_LABELS,
   DRIVER_RATE_MODE_LABELS,
   DRIVING_TERM_LABELS,
   OT_SLOT_LABELS,
@@ -29,7 +25,9 @@ import {
   SD_PROMO_LABELS,
   SERVICE_AREA_LABELS,
   WD_PACKAGE_LABELS,
+  findBody,
   type BodyType,
+  type VehicleCatalog,
 } from "@/lib/pricing";
 import { durationText, fmtDayDate, fmtPeso, fmtTime, quoteText, type QuoteDoc } from "@/lib/quotes/document";
 import type { QuoteFormInput } from "@/lib/quotes/schema";
@@ -56,6 +54,8 @@ type Props = {
   /** Sales+ may redeem rewards on formal quotations. */
   canRedeem?: boolean;
   revisedFromNumber?: string | null;
+  /** Vehicle rows of the active rate card (body type and category choices). */
+  catalog: VehicleCatalog;
 };
 
 const METHODS = [
@@ -241,14 +241,19 @@ export function QuoteEditor(props: Props) {
   const blacklisted = client?.isBlacklisted ?? false;
   const vehicle = vehicles.find((v) => v.id === values.vehicleId) ?? null;
   const bodyType = (vehicle?.bodyType ?? values.bodyType) as BodyType;
-  const cats = BODY_CATEGORIES[bodyType];
+  const body = findBody(props.catalog, bodyType);
+  const cats = useMemo(() => body?.categories.map((c) => c.key) ?? [], [body]);
+  /** The body type also has a row without a category ("Standard"). */
+  const baseRow = body?.baseRow ?? false;
 
   // Keep the category valid for the body type.
   useEffect(() => {
     const c = getValues("category");
     if (cats.length === 0 && c !== null) setValue("category", null);
-    if (cats.length > 0 && (!c || !cats.includes(c))) setValue("category", cats.includes("primo") ? "primo" : cats[0]);
-  }, [bodyType, cats, getValues, setValue]);
+    if (cats.length > 0 && (c ? !cats.includes(c) : !baseRow)) {
+      setValue("category", baseRow ? null : cats.includes("primo") ? "primo" : cats[0]);
+    }
+  }, [bodyType, cats, baseRow, getValues, setValue]);
 
   const sd = service === "self_drive";
 
@@ -306,7 +311,7 @@ export function QuoteEditor(props: Props) {
               name="bodyType"
               label="Body type"
               disabled={!!vehicle?.bodyType}
-              options={BODY_TYPES.map((b) => ({ value: b, label: BODY_TYPE_LABELS[b] }))}
+              options={props.catalog.bodies.map((b) => ({ value: b.key, label: b.label }))}
               display={vehicle?.bodyType ?? undefined}
             />
             <Choice
@@ -314,8 +319,8 @@ export function QuoteEditor(props: Props) {
               name="category"
               label="Category"
               disabled={cats.length === 0}
-              options={cats.map((c) => ({ value: c, label: !sd && c === "budgetmile" ? "Regular (Budgetmile)" : CATEGORY_LABELS[c] }))}
-              noneLabel={cats.length === 0 ? "Standard" : undefined}
+              options={(body?.categories ?? []).map((c) => ({ value: c.key, label: !sd && c.key === "budgetmile" ? "Regular (Budgetmile)" : c.label }))}
+              noneLabel={cats.length === 0 || baseRow ? "Standard" : undefined}
             />
             {mode === "quick" ? (
               <TextField control={control} name="clientName" label="Client name (optional)" autoComplete="off" />

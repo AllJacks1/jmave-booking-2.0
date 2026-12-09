@@ -5,7 +5,7 @@
  * clients or vehicles change. Carries no internal fields (no emails, notes,
  * rate card id).
  */
-import { BODY_TYPE_LABELS, CATEGORY_LABELS, SERVICE_LABELS, foldMarkupForClient, terminalFeePct, type BodyType, type Category, type Service } from "@/lib/pricing";
+import { BUILT_IN_CATALOG, SERVICE_LABELS, foldMarkupForClient, terminalFeePct, vehicleRowLabel, type BodyType, type Category, type Service, type VehicleCatalog } from "@/lib/pricing";
 import { manilaParts } from "@/lib/time";
 import type { QuoteResult } from "./engine";
 import type { QuoteForm } from "./schema";
@@ -85,12 +85,18 @@ export function isEstimate(doc: Pick<QuoteDoc, "kind">): boolean {
   return doc.kind === "quick";
 }
 
-export function bodyLabel(bodyType: BodyType, category: Category | null): string {
-  return category ? `${BODY_TYPE_LABELS[bodyType]} ${CATEGORY_LABELS[category]}` : BODY_TYPE_LABELS[bodyType];
+/** `Sedan Primo`. Pass the rate card catalog for rows added on a card (otherwise their keys are humanised). */
+export function bodyLabel(bodyType: BodyType, category: Category | null, catalog: VehicleCatalog = BUILT_IN_CATALOG): string {
+  return vehicleRowLabel(catalog, bodyType, category);
 }
 
-export function vehicleLabel(vehicleName: string | null, bodyType: BodyType, category: Category | null): string {
-  const body = bodyLabel(bodyType, category);
+export function vehicleLabel(
+  vehicleName: string | null,
+  bodyType: BodyType,
+  category: Category | null,
+  catalog: VehicleCatalog = BUILT_IN_CATALOG,
+): string {
+  const body = bodyLabel(bodyType, category, catalog);
   return vehicleName ? `${vehicleName} (${body})` : body;
 }
 

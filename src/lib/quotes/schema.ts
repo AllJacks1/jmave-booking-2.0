@@ -5,9 +5,8 @@
  * the chosen service needs. Money in centavos.
  */
 import { z } from "zod";
+import { bodyTypeKeySchema, categoryKeySchema } from "@/lib/pricing/catalog";
 import {
-  BODY_TYPES,
-  CATEGORIES,
   DRIVER_RATE_MODES,
   DRIVING_TERMS,
   OT_SLOTS,
@@ -42,8 +41,8 @@ export const quoteFormSchema = z.object({
   repeat: z.enum(REPEAT_MODES).default("auto"),
   // Vehicle
   vehicleId: z.uuid().nullable().default(null),
-  bodyType: z.enum(BODY_TYPES),
-  category: z.enum(CATEGORIES).nullable().default(null),
+  bodyType: bodyTypeKeySchema,
+  category: categoryKeySchema.nullable().default(null),
   // Schedule. Self-Drive: release → return. With Driver: start date/time and
   // the first day's end time; `wdDays` days.
   startDate: dateKey,

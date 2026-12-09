@@ -18,7 +18,7 @@ import { withAudit } from "@/lib/audit";
 import { heldUntil, turnaroundBufferMinutes } from "@/lib/holds";
 import { nextNumber } from "@/lib/numbering";
 import { normalisePhPhone } from "@/lib/phone";
-import { BODY_TYPE_LABELS, CATEGORY_LABELS, PricingInputError, rateCardDataSchema, withDriverWindow, type RateCardData } from "@/lib/pricing";
+import { bodyTypeLabel, categoryLabel, PricingInputError, rateCardDataSchema, vehicleCatalog, withDriverWindow, type RateCardData, type VehicleCatalog } from "@/lib/pricing";
 import { priceQuote, type PricedQuote } from "@/lib/quotes/engine";
 import type { QuoteForm } from "@/lib/quotes/schema";
 import { holidayDates } from "@/lib/rates/service";
@@ -115,6 +115,8 @@ export async function availableVehicles(
   window: { startAt: Date; endAt: Date },
   bufferMinutes: number,
   onlyId?: string,
+  /** Vehicle rows of the active card: cars whose row it lacks cannot be priced (hidden). */
+  catalog?: VehicleCatalog,
 ): Promise<PublicVehicleRow[]> {
   const end = heldUntil(window.endAt, bufferMinutes);
   const range = sql`tstzrange(${window.startAt.toISOString()}::timestamptz, ${end.toISOString()}::timestamptz, '[)')`;
@@ -131,21 +133,21 @@ export async function availableVehicles(
       ),
     )
     .orderBy(asc(vehicles.bodyType), asc(vehicles.sortOrder), asc(vehicles.displayName));
-  return rows.filter((v) => publicCategory(v).ok);
+  return rows.filter((v) => publicCategory(v, catalog).ok);
 }
 
 function priceFor(search: Search, v: PublicVehicleRow, ctx: Ctx): PricedQuote {
-  const form = publicQuoteForm(search, v, ctx.fuelPrices, "public_price");
+  const form = publicQuoteForm(search, v, ctx.fuelPrices, "public_price", { catalog: vehicleCatalog(ctx.card.data) });
   return priceQuote(form, { card: ctx.card.data, holidays: ctx.holidays, client: null, vehicle: { bodyType: v.bodyType, fuelType: v.fuelType }, terminalFeeBps: ctx.terminalFeeBps });
 }
 
-function toPublicVehicle(v: PublicVehicleRow, priced: PricedQuote): PublicVehicle {
-  const { category } = publicCategory(v);
+function toPublicVehicle(v: PublicVehicleRow, priced: PricedQuote, catalog: VehicleCatalog): PublicVehicle {
+  const { category } = publicCategory(v, catalog);
   return {
     id: v.id,
     name: publicVehicleName(v),
-    bodyType: BODY_TYPE_LABELS[v.bodyType!],
-    category: category ? CATEGORY_LABELS[category] : null,
+    bodyType: bodyTypeLabel(catalog, v.bodyType!),
+    category: category ? categoryLabel(catalog, v.bodyType!, category) : null,
     transmission: v.transmission?.trim() || null,
     seats: v.seats,
     total: publicTotal(priced.result),
@@ -172,7 +174,7 @@ export async function publicQuote(raw: unknown, now = new Date()): Promise<HttpR
   if (!ctx) return { status: 503, body: fail("Online prices are not available right now. Please call or message us.") };
 
   const window = requestWindow(search);
-  const cars = await availableVehicles(db, window, ctx.buffer, vehicleId);
+  const cars = await availableVehicles(db, window, ctx.buffer, vehicleId, vehicleCatalog(ctx.card.data));
   const out: PublicVehicle[] = [];
   let detail: PublicPriceDetail | null = null;
   for (const v of cars) {
@@ -185,7 +187,7 @@ export async function publicQuote(raw: unknown, now = new Date()): Promise<HttpR
       // The request itself does not price (e.g. a With Driver day over 24 h): same for every car.
       return { status: 400, body: fail(msg, { _form: [msg] }) };
     }
-    const pv = toPublicVehicle(v, priced);
+    const pv = toPublicVehicle(v, priced, vehicleCatalog(ctx.card.data));
     out.push(pv);
     if (vehicleId) {
       detail = { ...pv, ...publicBreakdown(priced.result), warnings: [], startAt: priced.startAt.toISOString(), endAt: priced.endAt.toISOString() };
@@ -247,7 +249,7 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
     // Serialise requests for one car; re-check it is still free.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`public-request:${input.vehicleId}`}))`);
     const window = requestWindow(input.search);
-    const [vehicle] = await availableVehicles(tx, window, ctx.buffer, input.vehicleId);
+    const [vehicle] = await availableVehicles(tx, window, ctx.buffer, input.vehicleId, vehicleCatalog(ctx.card.data));
     if (!vehicle) {
       return { status: 409, body: fail("Sorry, that car is no longer available for these dates. Please choose another.", { vehicleId: ["No longer available"] }) };
     }
@@ -265,7 +267,7 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
     const reference = await nextInquiryReference(tx, now);
 
     // Draft formal quotation, priced with the client's real history (new-client discount applies).
-    const form = publicQuoteForm(input.search, vehicle, ctx.fuelPrices, "draft", { clientId: client.id, details: input.details, reference });
+    const form = publicQuoteForm(input.search, vehicle, ctx.fuelPrices, "draft", { clientId: client.id, details: input.details, reference, catalog: vehicleCatalog(ctx.card.data) });
     let draft: PricedQuote | null = null;
     try {
       draft = priceQuote(form, {
@@ -318,7 +320,7 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
       })
       .returning({ id: inquiries.id });
 
-    await enqueueReworkLead(tx, inquiryFacts(input, window, vehicle, { ip, userAgent, link: staffUrl(`/inquiries/${inq.id}`) }), {
+    await enqueueReworkLead(tx, inquiryFacts(input, window, vehicle, { ip, userAgent, link: staffUrl(`/inquiries/${inq.id}`) }, vehicleCatalog(ctx.card.data)), {
       source: "inquiry",
       reference,
       entity: "inquiry",
@@ -393,6 +395,7 @@ export function inquiryFacts(
   window: { startAt: Date; endAt: Date },
   vehicle: Pick<PublicVehicleRow, "bodyType" | "category">,
   extra: { ip: string | null; userAgent: string | null; link: string | null },
+  catalog?: VehicleCatalog,
 ): LeadFacts {
   const { search: s, details: d } = input;
   const wd = s.service === "with_driver";
@@ -411,7 +414,7 @@ export function inquiryFacts(
     startAt: window.startAt,
     endAt: window.endAt,
     bodyType: vehicle.bodyType,
-    category: publicCategory(vehicle).category,
+    category: publicCategory(vehicle, catalog).category,
     destination: s.destination || null,
     itinerary: wd ? d.itinerary : null,
     deliveryAddress: wd ? null : d.deliveryAddress,

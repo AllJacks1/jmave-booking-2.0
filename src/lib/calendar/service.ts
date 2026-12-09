@@ -9,7 +9,9 @@ import { db } from "@/db/client";
 import { bookings, clients, vehicleBlocks, vehicles } from "@/db/schema";
 import type { BlockKind, BookingStatus } from "@/lib/bookings/constants";
 import { bookingLabel, movementCodes } from "@/lib/bookings/format";
-import { BODY_TYPES, type BodyType, type Service } from "@/lib/pricing/types";
+import { bodyOrder, bodyTypeLabel, ROW_KEY_RE } from "@/lib/pricing/catalog";
+import type { BodyType, Service } from "@/lib/pricing/types";
+import { activeCatalog } from "@/lib/rates/service";
 
 export const CALENDAR_STATUSES = ["pending_reservation", "confirmed", "released", "returned", "closed"] as const;
 export const CALENDAR_STATUS_FILTERS = ["all", ...CALENDAR_STATUSES, "block"] as const;
@@ -18,13 +20,14 @@ export type CalendarStatusFilter = (typeof CALENDAR_STATUS_FILTERS)[number];
 export const calendarFilterSchema = z.object({
   view: z.enum(["week", "month"]).catch("week"),
   date: z.string().optional().catch(undefined),
-  body: z.enum(["all", ...BODY_TYPES]).catch("all"),
+  /** "all" or a body type key (built-in or added on the active rate card). */
+  body: z.union([z.literal("all"), z.string().max(40).regex(ROW_KEY_RE)]).catch("all"),
   status: z.enum(CALENDAR_STATUS_FILTERS).catch("all"),
   service: z.enum(["all", "self_drive", "with_driver"]).catch("all"),
 });
 export type CalendarFilters = z.output<typeof calendarFilterSchema>;
 
-export type CalendarVehicle = { id: string; name: string; plate: string | null; bodyType: BodyType | null };
+export type CalendarVehicle = { id: string; name: string; plate: string | null; bodyType: BodyType | null; bodyLabel: string | null };
 
 export type CalendarItem = {
   id: string;
@@ -47,7 +50,8 @@ export async function calendarData(from: Date, to: Date, f: CalendarFilters) {
     .select({ id: vehicles.id, name: vehicles.displayName, plate: vehicles.plate, bodyType: vehicles.bodyType, sortOrder: vehicles.sortOrder })
     .from(vehicles)
     .where(and(eq(vehicles.active, true), f.body === "all" ? undefined : eq(vehicles.bodyType, f.body)));
-  const order = (b: BodyType | null) => (b ? BODY_TYPES.indexOf(b) : BODY_TYPES.length);
+  const catalog = await activeCatalog();
+  const order = (b: BodyType | null) => bodyOrder(catalog, b);
   vehicleRows.sort((a, b) => order(a.bodyType) - order(b.bodyType) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   const ids = vehicleRows.map((v) => v.id);
   if (ids.length === 0) return { vehicles: [] as CalendarVehicle[], items: [] as CalendarItem[] };
@@ -127,7 +131,7 @@ export async function calendarData(from: Date, to: Date, f: CalendarFilters) {
     })),
   ];
   return {
-    vehicles: vehicleRows.map(({ id, name, plate, bodyType }) => ({ id, name, plate, bodyType })),
+    vehicles: vehicleRows.map(({ id, name, plate, bodyType }) => ({ id, name, plate, bodyType, bodyLabel: bodyType ? bodyTypeLabel(catalog, bodyType) : null })),
     items,
   };
 }

@@ -12,7 +12,8 @@ import { z } from "zod";
 import { line } from "./common";
 import { remarkNumber, remarkPesos } from "./math";
 import type { RateCardData } from "./rate-card";
-import { BODY_TYPE_LABELS, PricingInputError, type BodyType, type PriceLine } from "./types";
+import { bodyTypeLabel, vehicleCatalog } from "./catalog";
+import { PricingInputError, type BodyType, type PriceLine } from "./types";
 
 export const POINTS_PER_PESO = 50;
 export const POINTS_PER_RENTAL_DAY = 50;
@@ -83,7 +84,7 @@ export function rewardsLines(card: RateCardData, bodyType: BodyType, input: Rewa
         "rewards_free_hours",
         "Free hours (rewards)",
         0,
-        `${remarkNumber(input.rewardsHours)}h × ₱${remarkPesos(ratePerHour)} (${BODY_TYPE_LABELS[bodyType]}) = ${remarkNumber(points)} points`,
+        `${remarkNumber(input.rewardsHours)}h × ₱${remarkPesos(ratePerHour)} (${bodyTypeLabel(vehicleCatalog(card), bodyType)}) = ${remarkNumber(points)} points`,
       ),
       discount: null,
       redemption: { mode: "free_hours", points, hours: input.rewardsHours, ratePerHour },

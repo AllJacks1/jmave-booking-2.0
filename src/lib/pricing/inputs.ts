@@ -5,7 +5,8 @@
  */
 import { z } from "zod";
 import { rewardsInputShape } from "./rewards";
-import { BODY_TYPES, CATEGORIES, FUEL_TYPES, PAYMENT_METHODS, SERVICE_AREAS } from "./types";
+import { bodyTypeKeySchema, categoryKeySchema } from "./catalog";
+import { FUEL_TYPES, PAYMENT_METHODS, SERVICE_AREAS } from "./types";
 
 const centavos = z.number().int("Whole centavos only").min(0, "Cannot be negative").max(1_000_000_000);
 const optionalCentavos = centavos.default(0);
@@ -44,8 +45,8 @@ export const OT_SLOT_LABELS: Record<OtSlot, string> = {
 };
 
 export const selfDriveInputSchema = z.object({
-  bodyType: z.enum(BODY_TYPES),
-  category: z.enum(CATEGORIES).nullable().default(null),
+  bodyType: bodyTypeKeySchema,
+  category: categoryKeySchema.nullable().default(null),
   /** Fuel type of the chosen vehicle; null = by body type. */
   fuelType: z.enum(FUEL_TYPES).nullable().default(null),
   hoursTier: z.union([z.literal(8), z.literal(12), z.literal(24)]),
@@ -102,8 +103,8 @@ export const PRICING_BASIS_LABELS: Record<(typeof PRICING_BASES)[number], string
 export const CLIENT_TYPES = ["individual", "corporate"] as const;
 
 export const withDriverInputSchema = z.object({
-  bodyType: z.enum(BODY_TYPES),
-  category: z.enum(CATEGORIES).nullable().default(null),
+  bodyType: bodyTypeKeySchema,
+  category: categoryKeySchema.nullable().default(null),
   fuelType: z.enum(FUEL_TYPES).nullable().default(null),
   /** First day's contract window, ISO instants. Gives contract hours. */
   startAt: z.iso.datetime({ offset: true }),

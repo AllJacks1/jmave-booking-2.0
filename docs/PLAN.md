@@ -320,6 +320,7 @@ External calls (Rework, email) never run inside a user request. The request writ
 | 2026-12-02 | Stored data before the mark-up switch: `upgradeStoredForm` maps `corporateMarkupPct` to `markupOn` (on when > 0 and client type is not individual) + `markupPct`; `upgradeStoredResult` maps `corporateMarkup` to `markup` with no withholding. No DB migration. |
 | 2026-12-01 | Documents: every PDF uses the Davao Grid kit (`src/lib/pdf/brand.tsx`: logo, yellow/ink bands, Archivo from `@fontsource/archivo` with Latin-Ext/Geist glyph fallback). Drafts print (client copy + formal letter, marked DRAFT; staff route allows any priced quotation; `?inline=1` view/print, `?doc=formal` letter). Client copies follow the old CLIENTS COPY content (fixed Self-Drive breakdown rows, Confirmed status from the booking, split driver details, 3.5% terminal fee row). New formal quotation = cover letter + conforme + Annex A (staff only; addressee from the client record; `contactDesignation` on the form; settings `business.legalName`/`bankDetails`). "ALL IN PACKAGE" replaces "All-in (we buy fuel)". VRA: `bookings.vra_number` (`VRA{YYYY}{NNN}`, sequence `VRA{YYYY}`, continued from `VRA series Log` on import), generated from confirmed on (permission `bookings.vra`, all roles), PDF from the old `VRA Template` tab (no VRA PDF sample was supplied), email via outbox (`vra_pdf` attachment). |
 | 2026-12-04 | Delete a vehicle: Super Admin only, gated by the existing `records.hard_delete` (not a new `fleet.delete`). Hard delete in one transaction with audit `vehicle.delete` (before row kept). A vehicle referenced by bookings, blocks, holds or movement events is refused with 409 ("set it inactive instead"), from the existing `ON DELETE RESTRICT` FKs; quotations and inquiries that named it lose the link (`SET NULL`, unchanged). Confirmation is a browser `confirm()`, like other one-click destructive actions. |
+| 2026-12-09 | Rate cards can add vehicle rows (Super Admin, `rates.edit`, drafts and the active card): a **category** on any body type (e.g. Van Premium) or a **new body type** (e.g. Coaster). Added rows live in `rate_cards.data.customVehicles` (`bodyTypes: {key, label, defaultFuel}`, `categories: {bodyType, key, label}`); built-in rows stay in code. Keys are slugs of the name (`coaster-bus`; no `_`, so rate-row keys stay `body_category`). A body type that had no categories keeps its own row ("Standard", category null) when categories are added. A new body type gets a row in every vehicle table; a category gets a row in the rate-row tables (daily, additional hours). Prices start blank or copied from an existing row. `vehicles.body_type` and `quotations.body_type` become text (enum dropped, migration `0010`). Fleet, quotations, the public page and Rework car types use the **active** card's rows; documents label rows from the card the quotation was priced with. Only added rows can be removed, and a card that drops a row a vehicle uses cannot be saved as / made active (409; vehicles already without a row on the current active card are not counted). |
 
 ## 8. Open questions (build with the default; confirm with the owner when possible)
 
@@ -680,4 +681,18 @@ Append one entry per session. Newest last.
   - Integration test: Admin 403, vehicle with a block 409, delete ok + audited, second delete 404.
 - Not done: no manual browser check of the button; e2e not run.
 - Decisions made (also added to §7): reuse `records.hard_delete`; refuse instead of cascading when history exists.
+- Deployed: no.
+### 2026-12-09 — Rate cards follow-up — Add vehicle rows (step 1 of 2)
+
+- Built:
+  - `src/lib/pricing/catalog.ts`: vehicle catalog of a card (built-in + added rows), `rateKeyFor(body, category, card)`, labels, default fuel, `vehicleRowIssue`, key schemas. `BodyType`/`Category`/`RateKey` are now `string`; the built-in unions are `BuiltIn*`.
+  - `src/lib/pricing/vehicle-rows.ts`: pure `addVehicleRow` / `removeVehicleRow` for the editor.
+  - Rate card schema: tables keyed by any string, then checked against the card's rows ("Fill in this vehicle row" / "Not a vehicle row on this card"); blank cells say "Enter a number".
+  - Editor: "Add vehicle row" button under each vehicle table (dialog: category or body type, name, default fuel, copy prices from a row); "Added" badge and remove button on added rows, disabled while vehicles use them.
+  - Engine, quote form, playground, fleet form/table, calendar, board, VRA, quotation documents, public page and Rework car-type settings use the card's catalog instead of the fixed lists. Fleet save checks the row against the active card under a shared `rate_cards` lock.
+  - Migration `0010_rate_card_vehicle_rows` (body_type enum to text).
+  - Tests: unit (catalog, add/remove, schema checks, both engines price a new body type), integration (save active card with rows, fleet accepts/refuses, quotation price + labels, removal guard on revise and activate, Admin 403).
+- Not done: step 2 (custom fee rows in rule tables, driver-fee distance band columns); manual browser check of the editor; e2e not run.
+- Known issues: labels of a removed row on old quotations fall back to the card the quotation was priced with (kept), else a humanised key.
+- Decisions made (also added to §7): where added rows live, keys, Standard row, removal guard.
 - Deployed: no.

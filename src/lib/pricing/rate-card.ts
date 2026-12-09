@@ -4,14 +4,32 @@
  * (350 = 3.5%). The zod schema is the only gate into the DB.
  */
 import { z } from "zod";
-import { BODY_TYPES, RATE_KEYS, SERVICE_AREAS } from "./types";
+import { customVehicleIssues, customVehiclesSchema, vehicleCatalog } from "./catalog";
+import { SERVICE_AREAS } from "./types";
 
-const centavos = z.number().int("Whole centavos only").min(0, "Cannot be negative");
-const bps = z.number().int().min(0).max(10_000);
-const positive = z.number().positive("Must be more than 0");
+const num = () => z.number({ error: "Enter a number" });
+const centavos = num().int("Whole centavos only").min(0, "Cannot be negative");
+const bps = num().int().min(0).max(10_000);
+const positive = num().positive("Must be more than 0");
 
-const byBody = <T extends z.ZodType>(v: T) => z.record(z.enum(BODY_TYPES), v);
-const byRateKey = <T extends z.ZodType>(v: T) => z.record(z.enum(RATE_KEYS), v);
+/** Keyed by body type / rate row; the keys are checked against the card's vehicle rows below. */
+const byBody = <T extends z.ZodType>(v: T) => z.record(z.string(), v);
+const byRateKey = <T extends z.ZodType>(v: T) => z.record(z.string(), v);
+
+/** Tables keyed by body type, and by rate row (body type + category). */
+export const BODY_TABLES = [
+  "vehicleClasses",
+  "selfDrive.hourlyExtension",
+  "withDriver.longTerm",
+  "withDriver.excessHourRates",
+  "withDriver.unused.pickupDropoffRate",
+] as const;
+export const ROW_TABLES = [
+  "selfDrive.daily",
+  "selfDrive.additionalHours",
+  "withDriver.daily",
+  "withDriver.additionalHoursCar",
+] as const;
 
 export const vehicleClassSchema = z.object({
   kmPerLiter: positive,
@@ -29,6 +47,8 @@ const bandRow = z.array(centavos).length(DRIVER_BAND_COUNT, `Needs ${DRIVER_BAND
 
 export const rateCardDataSchema = z
   .object({
+    /** Body types and categories added on this card (catalog.ts). Missing on older cards = none. */
+    customVehicles: customVehiclesSchema.optional(),
     /** Shared by both services (FORMULA!H64:M71, FORMULA WDRIVER!C44:H51). */
     vehicleClasses: byBody(vehicleClassSchema),
     mileageAllowanceKmPerDay: positive,
@@ -94,6 +114,24 @@ export const rateCardDataSchema = z
     }),
   })
   .superRefine((card, ctx) => {
+    if (card.customVehicles) {
+      for (const issue of customVehicleIssues(card.customVehicles)) ctx.addIssue({ code: "custom", ...issue });
+    }
+    // Every vehicle row has values in every table, and no table has rows the card does not list.
+    const catalog = vehicleCatalog(card);
+    const expect = (table: string, keys: string[]) => {
+      const path = table.split(".");
+      const rec = path.reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], card) as Record<string, unknown>;
+      for (const k of keys) {
+        if (!(k in rec)) ctx.addIssue({ code: "custom", path: [...path, k], message: "Fill in this vehicle row" });
+      }
+      for (const k of Object.keys(rec)) {
+        if (!keys.includes(k)) ctx.addIssue({ code: "custom", path: [...path, k], message: "Not a vehicle row on this card" });
+      }
+    };
+    for (const t of BODY_TABLES) expect(t, catalog.bodies.map((b) => b.key));
+    for (const t of ROW_TABLES) expect(t, catalog.rows.map((r) => r.key));
+
     const bands = card.withDriver.driverFee.bandMaxKm;
     for (let i = 1; i < bands.length; i++) {
       if (bands[i] <= bands[i - 1]) {

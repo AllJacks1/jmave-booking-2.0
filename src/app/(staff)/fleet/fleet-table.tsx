@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { VehicleRow } from "@/db/schema";
 import { FUEL_TYPE_LABELS, OWNERSHIP_LABELS } from "@/lib/fleet/schema";
-import { BODY_TYPE_LABELS, CATEGORY_LABELS, type Category } from "@/lib/pricing/types";
+import { bodyTypeLabel, categoryLabel, type VehicleCatalog } from "@/lib/pricing/catalog";
 import { publicCategory } from "@/lib/public/quote-form";
 import { deleteVehicleAction } from "./actions";
 import { VehicleFormDialog } from "./vehicle-form-dialog";
@@ -20,10 +20,13 @@ export function FleetTable({
   vehicles,
   canEdit,
   canDelete,
+  catalog,
 }: {
   vehicles: VehicleItem[];
   canEdit: boolean;
   canDelete: boolean;
+  /** Vehicle rows of the active rate card. */
+  catalog: VehicleCatalog;
 }) {
   const [editing, setEditing] = useState<VehicleItem | null>(null);
   const [creating, setCreating] = useState(false);
@@ -90,9 +93,11 @@ export function FleetTable({
                 </TableCell>
                 <TableCell className="code-id text-xs">{v.plate ?? "—"}</TableCell>
                 <TableCell>
-                  {v.bodyType ? BODY_TYPE_LABELS[v.bodyType] : <Badge variant="destructive">Missing</Badge>}
-                  {v.category ? <span className="text-xs text-muted-foreground"> · {CATEGORY_LABELS[v.category as Category] ?? v.category}</span> : null}
-                  {v.active && !publicCategory(v).ok && v.listedPublicly ? (
+                  {v.bodyType ? bodyTypeLabel(catalog, v.bodyType) : <Badge variant="destructive">Missing</Badge>}
+                  {v.category && v.bodyType ? (
+                    <span className="text-xs text-muted-foreground"> · {categoryLabel(catalog, v.bodyType, v.category)}</span>
+                  ) : null}
+                  {v.active && !publicCategory(v, catalog).ok && v.listedPublicly ? (
                     <div className="text-xs text-destructive">Not on booking page: set the rate category</div>
                   ) : null}
                   {!v.listedPublicly ? <div className="text-xs text-muted-foreground">Hidden from booking page</div> : null}
@@ -133,9 +138,9 @@ export function FleetTable({
         </Table>
       </Card>
       {canEdit && creating ? (
-        <VehicleFormDialog open onOpenChange={setCreating} nextSortOrder={Math.max(0, ...vehicles.map((v) => v.sortOrder)) + 10} />
+        <VehicleFormDialog open onOpenChange={setCreating} nextSortOrder={Math.max(0, ...vehicles.map((v) => v.sortOrder)) + 10} catalog={catalog} />
       ) : null}
-      {canEdit && editing ? <VehicleFormDialog open onOpenChange={(o) => !o && setEditing(null)} vehicle={editing} /> : null}
+      {canEdit && editing ? <VehicleFormDialog open onOpenChange={(o) => !o && setEditing(null)} vehicle={editing} catalog={catalog} /> : null}
     </>
   );
 }

@@ -16,7 +16,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { BLOCK_KIND_LABELS, BLOCK_KINDS, BOOKING_STATUS_LABELS, type BlockKind } from "@/lib/bookings/constants";
 import type { CalendarView, PlacedBar } from "@/lib/calendar/layout";
 import type { CalendarItem, CalendarVehicle } from "@/lib/calendar/service";
-import { BODY_TYPE_LABELS } from "@/lib/pricing/types";
 import { SERVICE_LABELS } from "@/lib/pricing/types";
 import { fmtShortDateTime } from "@/lib/quotes/document";
 import { addDaysToKey, manilaDateKey, manilaTime, weekdayShort } from "@/lib/time";
@@ -125,7 +124,7 @@ export function CalendarGrid({
                 <Row key={row.vehicle.id}>
                   {header ? (
                     <div className="sticky left-0 col-span-full border-b bg-muted/40 px-3 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                      {row.vehicle.bodyType ? BODY_TYPE_LABELS[row.vehicle.bodyType] : "Other"}
+                      {row.vehicle.bodyLabel ?? "Other"}
                     </div>
                   ) : null}
                   <div className="sticky left-0 z-10 flex flex-col justify-center border-b bg-card px-3 py-1" style={{ minHeight: height }}>

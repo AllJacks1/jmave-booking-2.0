@@ -12,6 +12,7 @@ import { listReworkDeliveries, reworkStatus, type ReworkDelivery } from "@/lib/r
 import { getSettings } from "@/lib/settings/service";
 import { formatManilaDateTime } from "@/lib/time";
 import { EmbedSnippet } from "./embed-snippet";
+import { activeCatalog } from "@/lib/rates/service";
 import { ReworkSettings } from "./rework-settings";
 import { SettingsForm } from "./settings-form";
 
@@ -28,7 +29,7 @@ function entityHref(d: ReworkDelivery): string | null {
 export default async function SettingsPage() {
   const { user, allowed } = await requirePage("settings.view");
   if (!allowed) return <NoAccess />;
-  const [settings, deliveries] = await Promise.all([getSettings(), listReworkDeliveries(50)]);
+  const [settings, deliveries, catalog] = await Promise.all([getSettings(), listReworkDeliveries(50), activeCatalog()]);
   const readOnly = !can(user, "settings.edit");
 
   return (
@@ -47,6 +48,7 @@ export default async function SettingsPage() {
           initial={{ sendStaffIntakes: settings.rework_send_staff_intakes, optionMap: settings.rework_option_map, dateUnit: settings.rework_date_unit }}
           status={reworkStatus()}
           readOnly={readOnly}
+          catalog={catalog}
         />
         <Card data-testid="rework-deliveries">
           <CardHeader>

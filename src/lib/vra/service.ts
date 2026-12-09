@@ -20,7 +20,7 @@ import { vraEmailContent } from "@/lib/email/vra-email";
 import { nextVraNumber } from "@/lib/numbering";
 import { enqueueOutbox } from "@/lib/outbox/enqueue";
 import { billedDays, hourlyRateFor } from "@/lib/pricing/check-in";
-import { BODY_TYPE_LABELS } from "@/lib/pricing/types";
+import { bodyTypeLabel, BUILT_IN_CATALOG, vehicleCatalog, type VehicleCatalog } from "@/lib/pricing/catalog";
 import { entityDeliveries } from "@/lib/quotes/email";
 import { getSettings } from "@/lib/settings/service";
 import { buildVraDoc, vraFileName, type VraDoc, type VraReading } from "./document";
@@ -91,8 +91,10 @@ export async function getVraDoc(bookingId: string): Promise<VraDoc | null> {
   let allowance: number | null = null;
   let days = billedDays(b.service, b.startAt, b.endAt, null);
   const rates: { perKm: number | null; perHour: number | null } = { perKm: null, perHour: null };
+  let catalog: VehicleCatalog | null = null;
   try {
     const ctx = await pricingContext(db, b);
+    catalog = vehicleCatalog(ctx.card);
     allowance = ctx.card.mileageAllowanceKmPerDay;
     days = billedDays(b.service, b.startAt, b.endAt, ctx.quotedDays);
     rates.perKm = ctx.card.vehicleClasses[ctx.bodyType].excessPerKm;
@@ -139,7 +141,7 @@ export async function getVraDoc(bookingId: string): Promise<VraDoc | null> {
     vehicle: {
       name: vehicle?.displayName ?? b.vehicleLabel,
       plate: vehicle?.plate ?? null,
-      bodyLabel: vehicle?.bodyType ? BODY_TYPE_LABELS[vehicle.bodyType] : null,
+      bodyLabel: vehicle?.bodyType ? bodyTypeLabel(catalog ?? BUILT_IN_CATALOG, vehicle.bodyType) : null,
     },
     release: reading(release),
     return: reading(ret),

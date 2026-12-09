@@ -8,6 +8,7 @@ import { getSettings } from "@/lib/settings/service";
 import { NoRateCard } from "../no-rate-card";
 import { QuoteEditor } from "../quote-editor";
 import { getActiveRateCard } from "@/lib/rates/service";
+import { vehicleCatalog } from "@/lib/pricing/catalog";
 
 export const metadata: Metadata = { title: "Quick quotation" };
 
@@ -28,6 +29,7 @@ export default async function QuickQuotePage() {
           initialClient={null}
           canOverrideBlacklist={can(user, "quotes.override_blacklist")}
           businessName={settings.business.name}
+          catalog={vehicleCatalog(card.data)}
         />
       )}
     </>

@@ -4,11 +4,12 @@
  * this module only maps form fields to engine inputs.
  */
 import {
-  BODY_CATEGORIES,
+  findBody,
   otSlotFor,
   priceSelfDrive,
   priceWithDriver,
   selfDriveSchedule,
+  vehicleCatalog,
   withDriverWindow,
   type BodyType,
   type Category,
@@ -73,10 +74,11 @@ export function resolveIsRepeat(form: Pick<QuoteForm, "repeat">, client: QuoteCo
   return client ? client.firstRentalAt !== null : false;
 }
 
-export function resolveBody(form: Pick<QuoteForm, "bodyType" | "category">, vehicle: QuoteContext["vehicle"]) {
+/** Body type from the vehicle (else the form); the category only when the card gives that body type categories. */
+export function resolveBody(form: Pick<QuoteForm, "bodyType" | "category">, vehicle: QuoteContext["vehicle"], card: RateCardData) {
   const bodyType = vehicle?.bodyType ?? form.bodyType;
-  const cats = BODY_CATEGORIES[bodyType];
-  const category = cats.length === 0 ? null : form.category;
+  const body = findBody(vehicleCatalog(card), bodyType);
+  const category = body && body.categories.length === 0 ? null : form.category;
   return { bodyType, category };
 }
 
@@ -97,7 +99,7 @@ export function reservationFeeOf(form: Pick<QuoteForm, "withReservationFee" | "r
 
 /** Price a form. Throws `PricingInputError` for input the engine rejects. */
 export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
-  const { bodyType, category } = resolveBody(form, ctx.vehicle);
+  const { bodyType, category } = resolveBody(form, ctx.vehicle, ctx.card);
   const fuelType = ctx.vehicle?.fuelType ?? null;
   const clientIsRepeat = resolveIsRepeat(form, ctx.client);
   const pricingCtx = { holidays: ctx.holidays };

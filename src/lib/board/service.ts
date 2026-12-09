@@ -18,7 +18,8 @@ import {
   type BoardInput,
   type BoardVehicle,
 } from "@/lib/movements";
-import { BODY_TYPES, type BodyType } from "@/lib/pricing/types";
+import { bodyOrder } from "@/lib/pricing/catalog";
+import { activeCatalog } from "@/lib/rates/service";
 import { rosterForDay } from "@/lib/roster/service";
 import type { DateKey } from "@/lib/time";
 
@@ -38,7 +39,8 @@ export async function boardInput(date: DateKey, now = new Date()): Promise<Board
     })
     .from(vehicles)
     .where(eq(vehicles.active, true));
-  const order = (b: BodyType | null) => (b ? BODY_TYPES.indexOf(b) : BODY_TYPES.length);
+  const catalog = await activeCatalog();
+  const order = (b: string | null) => bodyOrder(catalog, b);
   vehicleRows.sort((a, b) => order(a.bodyType) - order(b.bodyType) || a.sortOrder - b.sortOrder || a.displayName.localeCompare(b.displayName));
   const ids = vehicleRows.map((v) => v.id);
   const boardVehicles: BoardVehicle[] = vehicleRows.map(({ id, displayName, plate, dailyRateDisplay }) => ({ id, displayName, plate, dailyRateDisplay }));

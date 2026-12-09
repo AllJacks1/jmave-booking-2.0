@@ -14,7 +14,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { describePath, setPath } from "@/lib/pricing/paths";
 import { diffRateCards, rateCardDataSchema, type RateCardData } from "@/lib/pricing/rate-card";
+import { removeVehicleRow } from "@/lib/pricing/vehicle-rows";
 import { reviseActiveRateCardAction, updateDraftAction } from "../../actions";
+import { AddVehicleRowDialog } from "./add-vehicle-row-dialog";
 
 /** Zod issue path (`withDriver.driverFee.h8.0`) → table path (`withDriver.driverFee.h8[0]`). */
 function tablePath(path: (string | number | symbol)[]): string {
@@ -29,6 +31,7 @@ export function RateCardEditor({
   notes: initialNotes,
   data: initialData,
   compareTo,
+  usage,
 }: {
   id: string;
   version: number;
@@ -38,6 +41,8 @@ export function RateCardEditor({
   notes: string;
   data: RateCardData;
   compareTo: RateCardData;
+  /** Vehicles per body type / rate row: added rows in use cannot be removed. */
+  usage: { bodies: Record<string, number>; rows: Record<string, number> };
 }) {
   const router = useRouter();
   const [data, setData] = useState<RateCardData>(initialData);
@@ -46,11 +51,19 @@ export function RateCardEditor({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [adding, setAdding] = useState(false);
 
   const unsaved = diffRateCards(initialData, data).length;
 
   function onChange(path: string, value: number | null) {
     setData((d) => setPath(d, path, value));
+  }
+
+  function removeRow(bodyType: string, category: string | null) {
+    const r = removeVehicleRow(data, bodyType, category);
+    if ("error" in r) return void toast.error(r.error);
+    setData(r.data);
+    setErrors({});
   }
 
   function save() {
@@ -112,7 +125,24 @@ export function RateCardEditor({
           <AlertDescription>{formError}</AlertDescription>
         </Alert>
       ) : null}
-      <RateCardTables data={data} onChange={onChange} compareTo={compareTo} errors={errors} />
+      <RateCardTables
+        data={data}
+        onChange={onChange}
+        compareTo={compareTo}
+        errors={errors}
+        onAddRow={() => setAdding(true)}
+        onRemoveRow={removeRow}
+        usage={usage}
+      />
+      <AddVehicleRowDialog
+        open={adding}
+        onOpenChange={setAdding}
+        data={data}
+        onAdd={(next, label) => {
+          setData(next);
+          toast.success(`Added ${label}. Fill in its prices, then save.`);
+        }}
+      />
       <div className="sticky bottom-0 flex items-center justify-end gap-3 border-t bg-background/95 py-3 backdrop-blur">
         <span className="text-sm text-muted-foreground">{unsaved ? `${unsaved} unsaved change(s)` : "No unsaved changes"}</span>
         <Button asChild variant="outline">
