@@ -60,7 +60,17 @@ type Props = {
   catalog: VehicleCatalog;
   /** Add-on fees of the active rate card, per service (ticked per quotation). */
   addOns: { selfDrive: AddOn[]; withDriver: AddOn[] };
+  /** Hour tiers of the active rate card, per service (manual schedule and additional-hours choices). */
+  hourTiers: { selfDrive: number[]; withDriver: number[] };
 };
+
+/** Choices from the card's hour tiers, longest first; blocks are the tiers under 24h. */
+function tierOptions(tiers: number[], blocks: boolean) {
+  return [...tiers]
+    .filter((h) => !blocks || h < 24)
+    .sort((a, b) => b - a)
+    .map((h) => ({ value: String(h), label: `${h} hours` }));
+}
 
 const METHODS = [
   { value: "cash", label: "Cash" },
@@ -457,8 +467,8 @@ export function QuoteEditor(props: Props) {
                 {values.scheduleMode === "manual" ? (
                   <>
                     <NumberField control={control} name="days" label="Days" />
-                    <Choice control={control} name="hoursTier" label="Hours" parse={Number} options={[24, 12, 8].map((h) => ({ value: String(h), label: `${h} hours` }))} />
-                    <Choice control={control} name="additionalHoursBlock" label="Additional hours block" parse={Number} noneLabel="None" options={[8, 12].map((h) => ({ value: String(h), label: `${h} hours` }))} />
+                    <Choice control={control} name="hoursTier" label="Hours" parse={Number} options={tierOptions(props.hourTiers.selfDrive, false)} />
+                    <Choice control={control} name="additionalHoursBlock" label="Additional hours block" parse={Number} noneLabel="None" options={tierOptions(props.hourTiers.selfDrive, true)} />
                   </>
                 ) : null}
                 <NumberField control={control} name="extensionHours" label="Hourly extension (hours)" />
@@ -504,7 +514,7 @@ export function QuoteEditor(props: Props) {
                     <Choice control={control} name="package" label="Trip type" options={opts(WD_PACKAGE_LABELS)} />
                     <Choice control={control} name="drivingTerm" label="Driving term" options={opts(DRIVING_TERM_LABELS)} />
                     <Choice control={control} name="driverRateMode" label="Driver rate" options={opts(DRIVER_RATE_MODE_LABELS)} />
-                    <Choice control={control} name="wdAdditionalHoursBlock" label="Additional hours block" parse={Number} noneLabel="None" options={[8, 12].map((h) => ({ value: String(h), label: `${h} hours` }))} />
+                    <Choice control={control} name="wdAdditionalHoursBlock" label="Additional hours block" parse={Number} noneLabel="None" options={tierOptions(props.hourTiers.withDriver, true)} />
                     <Choice control={control} name="serviceArea" label="Service area (15+ days)" options={opts(SERVICE_AREA_LABELS)} />
                     <Choice
                       control={control}

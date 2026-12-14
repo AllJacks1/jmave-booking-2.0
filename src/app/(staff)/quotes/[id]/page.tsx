@@ -14,6 +14,7 @@ import { quotationDeliveries } from "@/lib/quotes/email";
 import { requireQuotesPage } from "@/lib/quotes/page";
 import { getQuotation, listVehiclesForQuotes, toDoc } from "@/lib/quotes/service";
 import { vehicleCatalog } from "@/lib/pricing/catalog";
+import { hourTiersOf } from "@/lib/pricing/hour-tiers";
 import { catalogOfCard, getActiveRateCard } from "@/lib/rates/service";
 import { getSettings } from "@/lib/settings/service";
 import { QuoteEditor } from "../quote-editor";
@@ -66,6 +67,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           vehicles={vehicles}
           catalog={vehicleCatalog(active?.data)}
           addOns={{ selfDrive: active?.data.selfDrive.addOns ?? [], withDriver: active?.data.withDriver.addOns ?? [] }}
+          hourTiers={{ selfDrive: hourTiersOf(active?.data, "selfDrive"), withDriver: hourTiersOf(active?.data, "withDriver") }}
           initialClient={
             q.client
               ? {

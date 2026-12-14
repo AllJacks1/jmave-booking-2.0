@@ -18,7 +18,8 @@ import { rewardsLines, type RewardsRedemption } from "./rewards";
 import type { RateCardData } from "./rate-card";
 import { addOnLines } from "./add-ons";
 import { bodyTypeLabel, rateKeyFor, vehicleCatalog } from "./catalog";
-import type { PriceLine, PricingContext } from "./types";
+import { blockTiersOf, hourTiersOf, tierKey } from "./hour-tiers";
+import { PricingInputError, type PriceLine, type PricingContext } from "./types";
 
 export type SelfDrivePayable = {
   terminalFees: { rental: number; reservation: number; deposit: number };
@@ -62,7 +63,13 @@ export function priceSelfDrive(
   const days = input.days;
   const warnings: string[] = [];
   const lines: PriceLine[] = [];
-  const tier = `h${input.hoursTier}` as const;
+  if (!hourTiersOf(card, "selfDrive").includes(input.hoursTier)) {
+    throw new PricingInputError(`The rate card has no ${input.hoursTier}h Self-Drive rate.`);
+  }
+  if (input.additionalHoursBlock && !blockTiersOf(card, "selfDrive").includes(input.additionalHoursBlock)) {
+    throw new PricingInputError(`The rate card has no ${input.additionalHoursBlock}h additional-hours block.`);
+  }
+  const tier = tierKey(input.hoursTier);
 
   // 1. Rental rate
   const baseRate = sd.daily[key][tier];
@@ -83,7 +90,7 @@ export function priceSelfDrive(
 
   // 2. Additional hours block
   if (input.additionalHoursBlock) {
-    const amount = sd.additionalHours[key][`h${input.additionalHoursBlock}`];
+    const amount = sd.additionalHours[key][tierKey(input.additionalHoursBlock)];
     lines.push(
       line("additional_hours", `Additional hours (${input.additionalHoursBlock}h)`, amount, `${input.additionalHoursBlock}h block = ${remarkPesos(amount)}`),
     );

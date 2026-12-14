@@ -8,6 +8,7 @@ export * from "./vehicle-rows";
 export * from "./add-ons";
 export * from "./inputs";
 export * from "./rate-card";
+export * from "./hour-tiers";
 export { EXPECTED_RATE_CARD_V1 } from "./expected-v1";
 export { priceSelfDrive, type SelfDriveResult, type SelfDrivePayable } from "./self-drive";
 export {

@@ -24,7 +24,10 @@ export function AddVehicleRowDialog({
   onOpenChange,
   data,
   onAdd,
+  initialBody,
 }: {
+  /** Body type preselected for a new category. */
+  initialBody?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   data: RateCardData;
@@ -32,7 +35,7 @@ export function AddVehicleRowDialog({
 }) {
   const catalog = vehicleCatalog(data);
   const [kind, setKind] = useState<NewVehicleRow["kind"]>("category");
-  const [bodyType, setBodyType] = useState(catalog.bodies[0]?.key ?? "");
+  const [bodyType, setBodyType] = useState(initialBody ?? catalog.bodies[0]?.key ?? "");
   const [label, setLabel] = useState("");
   const [fuel, setFuel] = useState<FuelType>("gasoline");
   const [copyFrom, setCopyFrom] = useState("");

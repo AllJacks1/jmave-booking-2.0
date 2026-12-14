@@ -9,6 +9,7 @@ import { NoRateCard } from "../no-rate-card";
 import { QuoteEditor } from "../quote-editor";
 import { getActiveRateCard } from "@/lib/rates/service";
 import { vehicleCatalog } from "@/lib/pricing/catalog";
+import { hourTiersOf } from "@/lib/pricing/hour-tiers";
 
 export const metadata: Metadata = { title: "Quick quotation" };
 
@@ -31,6 +32,7 @@ export default async function QuickQuotePage() {
           businessName={settings.business.name}
           catalog={vehicleCatalog(card.data)}
           addOns={{ selfDrive: card.data.selfDrive.addOns ?? [], withDriver: card.data.withDriver.addOns ?? [] }}
+          hourTiers={{ selfDrive: hourTiersOf(card.data, "selfDrive"), withDriver: hourTiersOf(card.data, "withDriver") }}
         />
       )}
     </>

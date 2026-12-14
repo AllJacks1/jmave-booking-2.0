@@ -7,7 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { addAddOn, addDriverBand, type AddOnService } from "@/lib/pricing/add-ons";
+import { vehicleCatalog } from "@/lib/pricing/catalog";
+import { addHourTier, hourTiersOf, type TierService } from "@/lib/pricing/hour-tiers";
 import type { RateCardData } from "@/lib/pricing/rate-card";
+import { renameCategory } from "@/lib/pricing/vehicle-rows";
 
 const SERVICE_NAMES: Record<AddOnService, string> = { selfDrive: "Self-Drive", withDriver: "With Driver" };
 
@@ -157,7 +160,7 @@ export function AddBandDialog({
       open={open}
       onOpenChange={close}
       title="Add distance band"
-      description={`Bands now go up to ${bands.join(", ")} km. The new band goes in its place by distance; fill in its 8h, 10h, 12h and 24h fees, then save.`}
+      description={`Bands now go up to ${bands.join(", ")} km. The new band goes in its place by distance; fill in its ${hourTiersOf(data, "withDriver").map((h) => `${h}h`).join(", ")} fees, then save.`}
       error={error}
       submitLabel="Add band"
       onSubmit={submit}
@@ -165,6 +168,115 @@ export function AddBandDialog({
       <Field>
         <FieldLabel htmlFor="band-km">Up to (km one way)</FieldLabel>
         <Input id="band-km" inputMode="numeric" value={km} autoFocus placeholder="400" onChange={(e) => setKm(e.target.value)} />
+      </Field>
+    </DialogShell>
+  );
+}
+
+/** Add an hour tier to a service. Its prices start blank in every row. */
+export function AddHourTierDialog({
+  service,
+  onOpenChange,
+  data,
+  onAdd,
+}: {
+  /** The service the tier goes to; null = closed. */
+  service: TierService | null;
+  onOpenChange: (open: boolean) => void;
+  data: RateCardData;
+  onAdd: (next: RateCardData, hours: number) => void;
+}) {
+  const [hours, setHours] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const tiers = service ? hourTiersOf(data, service) : [];
+
+  function close(o: boolean) {
+    if (!o) {
+      setHours("");
+      setError(null);
+    }
+    onOpenChange(o);
+  }
+
+  function submit() {
+    if (!service) return;
+    const h = Number(hours);
+    const r = addHourTier(data, service, h);
+    if ("error" in r) return setError(r.error);
+    onAdd(r.data, h);
+    close(false);
+  }
+
+  const tables =
+    service === "withDriver"
+      ? "the With Driver daily rates, the additional-hours (car) blocks and the driver-fee table"
+      : "the Self-Drive daily rates and the additional-hours blocks";
+  return (
+    <DialogShell
+      open={service !== null}
+      onOpenChange={close}
+      title={`Add ${service ? SERVICE_NAMES[service] : ""} hour tier`}
+      description={`Tiers now: ${tiers.map((h) => `${h}h`).join(", ")}. The new tier gets a blank price column in ${tables}; fill them in, then save.`}
+      error={error}
+      submitLabel="Add tier"
+      onSubmit={submit}
+    >
+      <Field>
+        <FieldLabel htmlFor="tier-hours">Hours</FieldLabel>
+        <Input id="tier-hours" inputMode="numeric" value={hours} autoFocus placeholder="6" onChange={(e) => setHours(e.target.value)} />
+        <FieldDescription>Whole hours from 1 to 23. A rental is priced on the smallest tier that covers it.</FieldDescription>
+      </Field>
+    </DialogShell>
+  );
+}
+
+/** Rename a category (built-in or added). Prices and vehicles stay on it. */
+export function RenameCategoryDialog({
+  target,
+  onOpenChange,
+  data,
+  onRename,
+}: {
+  /** The category to rename; null = closed. */
+  target: { bodyType: string; category: string } | null;
+  onOpenChange: (open: boolean) => void;
+  data: RateCardData;
+  onRename: (next: RateCardData, label: string) => void;
+}) {
+  const body = target ? vehicleCatalog(data).bodies.find((b) => b.key === target.bodyType) : undefined;
+  const current = body?.categories.find((c) => c.key === target?.category)?.label ?? "";
+  const [label, setLabel] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function close(o: boolean) {
+    if (!o) {
+      setLabel(null);
+      setError(null);
+    }
+    onOpenChange(o);
+  }
+
+  function submit() {
+    if (!target) return;
+    const r = renameCategory(data, target.bodyType, target.category, label ?? current);
+    if ("error" in r) return setError(r.error);
+    onRename(r.data, (label ?? current).trim());
+    close(false);
+  }
+
+  return (
+    <DialogShell
+      open={target !== null}
+      onOpenChange={close}
+      title={`Rename ${body?.label ?? ""} ${current}`}
+      description="Only the name changes: prices, vehicles and past bookings stay on this category."
+      error={error}
+      submitLabel="Rename"
+      onSubmit={submit}
+    >
+      <Field>
+        <FieldLabel htmlFor="cat-label">Category name</FieldLabel>
+        <Input id="cat-label" value={label ?? current} maxLength={40} autoFocus onChange={(e) => setLabel(e.target.value)} />
       </Field>
     </DialogShell>
   );

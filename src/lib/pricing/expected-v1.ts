@@ -20,6 +20,8 @@ const wd = (h24: number, h12: number, h10: number, h8: number) => ({
   h8: p(h8),
 });
 const block = (h8: number, h12: number) => ({ h8: p(h8), h12: p(h12) });
+/** With Driver car block: the 10h tier is a block too and takes the 12h price (hour-tiers.ts `upgradeHourTiers`). */
+const carBlock = (h8: number, h12: number) => ({ h8: p(h8), h10: p(h12), h12: p(h12) });
 const lt = (m30: number, m15: number, r30: number, r15: number, c30: number, c15: number) => ({
   mindanao: { d30: p(m30), d15to29: p(m15) },
   davao_region: { d30: p(r30), d15to29: p(r15) },
@@ -113,17 +115,17 @@ export const EXPECTED_RATE_CARD_V1: RateCardData = {
     longTermFromDays: 15,
     longTermFullFromDays: 30,
     additionalHoursCar: {
-      sedan_budgetmile: block(1050, 1680),
-      sedan_primo: block(1100, 1700),
-      sedan_premium: block(1200, 1800),
-      mpv_budgetmile: block(1500, 2199),
-      mpv_primo: block(1500, 2199),
-      suv_budgetmile: block(2500, 3199),
-      suv_primo: block(2500, 3199),
-      compact: block(899, 1399),
-      wagon: block(1500, 2099),
-      pickup: block(2500, 3199),
-      van: block(2500, 4000),
+      sedan_budgetmile: carBlock(1050, 1680),
+      sedan_primo: carBlock(1100, 1700),
+      sedan_premium: carBlock(1200, 1800),
+      mpv_budgetmile: carBlock(1500, 2199),
+      mpv_primo: carBlock(1500, 2199),
+      suv_budgetmile: carBlock(2500, 3199),
+      suv_primo: carBlock(2500, 3199),
+      compact: carBlock(899, 1399),
+      wagon: carBlock(1500, 2099),
+      pickup: carBlock(2500, 3199),
+      van: carBlock(2500, 4000),
     },
     driverFee: {
       bandMaxKm: [70, 110, 150, 190, 230, 270, 310, 500],

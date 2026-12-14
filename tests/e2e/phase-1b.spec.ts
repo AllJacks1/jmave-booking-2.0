@@ -75,6 +75,36 @@ test("rates: active v1 tables, compare, holidays, playground", async ({ page }, 
   await page.screenshot({ path: info.outputPath("playground.png"), fullPage: true });
 });
 
+test("rates: rename a category and add an hour tier on the v2 draft", async ({ page }, info) => {
+  await signIn(page, OWNER.email, OWNER.password);
+  await page.goto("/rates");
+  await page.getByRole("link", { name: "v2", exact: true }).click();
+  await page.waitForURL(/\/rates\/[0-9a-f-]{36}$/);
+  const viewUrl = page.url();
+  await page.goto(`${viewUrl}/edit`);
+
+  await page.getByRole("button", { name: "Rename Sedan Primo" }).click();
+  await page.getByLabel("Category name").fill("Primo Plus");
+  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Rename Sedan Primo Plus" })).toBeVisible();
+
+  const addTier = page.getByRole("button", { name: "Add hour tier" }).first();
+  await addTier.click();
+  await page.getByLabel("Hours", { exact: true }).fill("6");
+  await page.getByRole("button", { name: "Add tier" }).click();
+  const blanks = page.locator('input[aria-label^="selfDrive."][aria-label$=".h6"]');
+  await expect(blanks.first()).toBeVisible();
+  const n = await blanks.count();
+  expect(n).toBeGreaterThan(10);
+  for (let i = 0; i < n; i++) await blanks.nth(i).fill("900");
+  await page.screenshot({ path: info.outputPath("rate-editor-tiers.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.waitForURL(viewUrl);
+  await expect(page.getByText("Primo Plus").first()).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "6h", exact: true }).first()).toBeVisible();
+});
+
 test("clients: blacklisted clients show a badge in search", async ({ page }, info) => {
   await signIn(page, OWNER.email, OWNER.password);
   await page.goto("/clients?q=0917 000 0001");

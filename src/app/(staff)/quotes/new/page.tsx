@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { can } from "@/lib/permissions";
 import { findBody, vehicleCatalog } from "@/lib/pricing/catalog";
+import { hourTiersOf } from "@/lib/pricing/hour-tiers";
 import { newQuoteForm } from "@/lib/quotes/defaults";
 import { requireQuotesPage } from "@/lib/quotes/page";
 import { listVehiclesForQuotes } from "@/lib/quotes/service";
@@ -52,6 +53,7 @@ export default async function NewQuotePage({ searchParams }: { searchParams: Pro
           canRedeem={can(user, "rewards.redeem")}
           catalog={catalog}
           addOns={{ selfDrive: card.data.selfDrive.addOns ?? [], withDriver: card.data.withDriver.addOns ?? [] }}
+          hourTiers={{ selfDrive: hourTiersOf(card.data, "selfDrive"), withDriver: hourTiersOf(card.data, "withDriver") }}
         />
       )}
     </>

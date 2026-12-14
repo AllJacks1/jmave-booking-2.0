@@ -20,6 +20,7 @@ import { vraEmailContent } from "@/lib/email/vra-email";
 import { nextVraNumber } from "@/lib/numbering";
 import { enqueueOutbox } from "@/lib/outbox/enqueue";
 import { billedDays, hourlyRateFor } from "@/lib/pricing/check-in";
+import { hourTiersOf } from "@/lib/pricing/hour-tiers";
 import { bodyTypeLabel, BUILT_IN_CATALOG, vehicleCatalog, type VehicleCatalog } from "@/lib/pricing/catalog";
 import { entityDeliveries } from "@/lib/quotes/email";
 import { getSettings } from "@/lib/settings/service";
@@ -96,7 +97,7 @@ export async function getVraDoc(bookingId: string): Promise<VraDoc | null> {
     const ctx = await pricingContext(db, b);
     catalog = vehicleCatalog(ctx.card);
     allowance = ctx.card.mileageAllowanceKmPerDay;
-    days = billedDays(b.service, b.startAt, b.endAt, ctx.quotedDays);
+    days = billedDays(b.service, b.startAt, b.endAt, ctx.quotedDays, hourTiersOf(ctx.card, "selfDrive"));
     rates.perKm = ctx.card.vehicleClasses[ctx.bodyType].excessPerKm;
     rates.perHour = hourlyRateFor(ctx.card, b.service, ctx.bodyType, ctx.pricingBasis);
   } catch {

@@ -15,9 +15,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { describePath, setPath } from "@/lib/pricing/paths";
 import { diffRateCards, rateCardDataSchema, type RateCardData } from "@/lib/pricing/rate-card";
 import { removeVehicleRow } from "@/lib/pricing/vehicle-rows";
+import { removeHourTier, type TierService } from "@/lib/pricing/hour-tiers";
 import { removeAddOn, removeDriverBand, type AddOnService } from "@/lib/pricing/add-ons";
 import { reviseActiveRateCardAction, updateDraftAction } from "../../actions";
-import { AddBandDialog, AddFeeDialog } from "./add-rule-dialogs";
+import { AddBandDialog, AddFeeDialog, AddHourTierDialog, RenameCategoryDialog } from "./add-rule-dialogs";
 import { AddVehicleRowDialog } from "./add-vehicle-row-dialog";
 
 /** Zod issue path (`withDriver.driverFee.h8.0`) → table path (`withDriver.driverFee.h8[0]`). */
@@ -43,7 +44,7 @@ export function RateCardEditor({
   notes: string;
   data: RateCardData;
   compareTo: RateCardData;
-  /** Vehicles per body type / rate row: added rows in use cannot be removed. */
+  /** Vehicles per body type / rate row: rows in use cannot be removed. */
   usage: { bodies: Record<string, number>; rows: Record<string, number> };
 }) {
   const router = useRouter();
@@ -53,7 +54,10 @@ export function RateCardEditor({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const [adding, setAdding] = useState(false);
+  /** Add-row dialog: open with an optional preselected body type. */
+  const [adding, setAdding] = useState<{ body?: string } | null>(null);
+  const [addingTier, setAddingTier] = useState<TierService | null>(null);
+  const [renaming, setRenaming] = useState<{ bodyType: string; category: string } | null>(null);
   const [addingFee, setAddingFee] = useState<AddOnService | null>(null);
   const [addingBand, setAddingBand] = useState(false);
 
@@ -65,6 +69,13 @@ export function RateCardEditor({
 
   function removeRow(bodyType: string, category: string | null) {
     const r = removeVehicleRow(data, bodyType, category);
+    if ("error" in r) return void toast.error(r.error);
+    setData(r.data);
+    setErrors({});
+  }
+
+  function removeTier(service: TierService, hours: number) {
+    const r = removeHourTier(data, service, hours);
     if ("error" in r) return void toast.error(r.error);
     setData(r.data);
     setErrors({});
@@ -141,8 +152,11 @@ export function RateCardEditor({
         onChange={onChange}
         compareTo={compareTo}
         errors={errors}
-        onAddRow={() => setAdding(true)}
+        onAddRow={(body) => setAdding({ body })}
         onRemoveRow={removeRow}
+        onRenameCategory={(bodyType, category) => setRenaming({ bodyType, category })}
+        onAddTier={setAddingTier}
+        onRemoveTier={removeTier}
         usage={usage}
         onAddFee={setAddingFee}
         onRemoveFee={(service, key) => {
@@ -170,9 +184,32 @@ export function RateCardEditor({
           toast.success(`Added band ${index + 1}. Fill in its fees, then save.`);
         }}
       />
+      <AddHourTierDialog
+        service={addingTier}
+        onOpenChange={(o) => !o && setAddingTier(null)}
+        data={data}
+        onAdd={(next, hours) => {
+          setData(next);
+          setErrors({});
+          toast.success(`Added the ${hours}h tier. Fill in its prices, then save.`);
+        }}
+      />
+      <RenameCategoryDialog
+        key={renaming ? `${renaming.bodyType}_${renaming.category}` : "none"}
+        target={renaming}
+        onOpenChange={(o) => !o && setRenaming(null)}
+        data={data}
+        onRename={(next, label) => {
+          setData(next);
+          setErrors({});
+          toast.success(`Renamed to ${label}.`);
+        }}
+      />
       <AddVehicleRowDialog
-        open={adding}
-        onOpenChange={setAdding}
+        key={adding?.body ?? "any"}
+        initialBody={adding?.body}
+        open={adding !== null}
+        onOpenChange={(o) => !o && setAdding(null)}
         data={data}
         onAdd={(next, label) => {
           setData(next);

@@ -59,12 +59,19 @@ export function hoursBetweenCeil(from: Date, to: Date): number {
  * Self-Drive uses the quotation schedule rule (additional-hours blocks are
  * not a day); With Driver counts started 24 h periods.
  */
-export function billedDays(service: Service, startAt: Date, endAt: Date, quotedDays: number | null): number {
+export function billedDays(
+  service: Service,
+  startAt: Date,
+  endAt: Date,
+  quotedDays: number | null,
+  /** The card's Self-Drive hour tiers (they decide when a remainder is a block or a day). */
+  sdTiers?: readonly number[],
+): number {
   let fromSchedule = 1;
   if (endAt > startAt) {
     fromSchedule =
       service === "self_drive"
-        ? selfDriveSchedule(startAt, endAt).days
+        ? selfDriveSchedule(startAt, endAt, sdTiers).days
         : Math.max(1, Math.ceil((endAt.getTime() - startAt.getTime()) / DAY_MS));
   }
   return Math.max(fromSchedule, quotedDays ?? 0, 1);
