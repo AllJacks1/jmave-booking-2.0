@@ -35,13 +35,13 @@ let admin: Actor;
 let sa: Actor;
 let ops: Actor;
 let sedan: { id: string };
-let sedan2: { id: string };
+
 let van: { id: string };
 
 async function seed() {
   await ensureDefaultSettings();
   await db.insert(rateCards).values({ version: 1, name: "v1", status: "active", data: EXPECTED_RATE_CARD_V1, source: "test" });
-  [sedan, sedan2, van] = await db
+  [sedan, , van] = await db
     .insert(vehicles)
     .values([
       { displayName: "Vios Red AT TST 4001", plate: "TST 4001", make: "Toyota", model: "Vios", bodyType: "sedan", category: "primo", fuelType: "gasoline", seats: 5, transmission: "AT", sortOrder: 1 },
@@ -66,7 +66,7 @@ const WD = { service: "with_driver", startDate: "2026-12-20", startTime: "08:00"
 function submission(over: Partial<SubmitInput> = {}): SubmitInput {
   return {
     search: SD,
-    vehicleId: sedan.id,
+    option: "sedan_primo",
     details: {
       fullName: "Nina Invented",
       phone: "0917 555 0101",
@@ -108,11 +108,15 @@ describe.skipIf(!hasTestDb)("Phase 4: public booking page, inquiries, Rework", (
       const r = await publicQuote({ search }, NOW);
       expect(r.status).toBe(200);
       if (!r.body.ok) throw new Error(r.body.error);
-      return r.body.vehicles.map((v) => v.id);
+      return r.body.options.map((o) => o.key);
     };
 
-    it("lists active, listed, priceable cars only", async () => {
-      expect(await ids(SD)).toEqual([sedan.id, sedan2.id, van.id]);
+    it("lists car types of active, listed, priceable cars only (no car names or plates)", async () => {
+      expect(await ids(SD)).toEqual(["sedan_primo", "sedan_premium", "van"]);
+      const r = await publicQuote({ search: SD }, NOW);
+      if (!r.body.ok) throw new Error(r.body.error);
+      expect(r.body.options[0]).toMatchObject({ key: "sedan_primo", bodyType: "Sedan", category: "Primo", examples: ["Toyota Vios"], seats: 5, transmissions: ["AT"] });
+      expect(JSON.stringify(r.body)).not.toContain("TST 400");
     });
 
     it("never shows a car with an active hold for the chosen time (buffer included)", async () => {
@@ -120,7 +124,7 @@ describe.skipIf(!hasTestDb)("Phase 4: public booking page, inquiries, Rework", (
       const draft = ok(
         await saveDraft(sales, {
           form: {
-            ...quoteFormSchema.parse(publicQuoteForm(searchSchema.parse({ ...SD, startDate: "2026-12-18", startTime: "09:30", endDate: "2026-12-20", endTime: "09:30" }), { id: sedan.id, bodyType: "sedan", category: "primo" }, (await getSettings()).fuel_prices_centavos, "draft")),
+            ...quoteFormSchema.parse(publicQuoteForm(searchSchema.parse({ ...SD, startDate: "2026-12-18", startTime: "09:30", endDate: "2026-12-20", endTime: "09:30" }), { bodyType: "sedan", category: "primo" }, (await getSettings()).fuel_prices_centavos, "draft")),
             clientId: (await db.insert(clients).values({ fullName: "Held Invented", phone: "+639175550000" }).returning())[0].id,
           },
         }),
@@ -130,14 +134,15 @@ describe.skipIf(!hasTestDb)("Phase 4: public booking page, inquiries, Rework", (
       const b = ok(await convertToBooking(sales, { quotationId: issued.id }));
       ok(await addPayment(sales, { bookingId: b.id, type: "reservation_fee", amountCentavos: 50_000, method: "cash", collectedByUserId: sales.id, paidDate: "2026-12-01", paidTime: "08:00" }));
       // Pending reservation does not hold: still listed.
-      expect(await ids(SD)).toContain(sedan.id);
-      ok(await confirmBooking(sales, { id: b.id }));
-      expect(await ids(SD)).not.toContain(sedan.id); // 10:00 < 10:30
-      expect(await ids({ ...SD, startTime: "10:30" })).toContain(sedan.id); // exactly at the held end
+      expect(await ids(SD)).toContain("sedan_primo");
+      ok(await confirmBooking(sales, { id: b.id, vehicleId: sedan.id }));
+      // The only Primo sedan is held: the type is gone.
+      expect(await ids(SD)).not.toContain("sedan_primo"); // 10:00 < 10:30
+      expect(await ids({ ...SD, startTime: "10:30" })).toContain("sedan_primo"); // exactly at the held end
       // A block (no buffer) on the van.
       const [blk] = await db.insert(vehicleBlocks).values({ vehicleId: van.id, kind: "maintenance", startAt: new Date("2026-12-21T00:00:00Z"), endAt: new Date("2026-12-21T06:00:00Z"), reason: "PMS" }).returning();
       await setHold(db, { blockId: blk.id }, { vehicleId: van.id, startAt: blk.startAt, endAt: blk.endAt, bufferMinutes: 0 });
-      expect(await ids(SD)).toEqual([sedan2.id]);
+      expect(await ids(SD)).toEqual(["sedan_premium"]);
       // A submission for the held car is refused (409) and creates nothing.
       const r = await submit();
       expect(r.status).toBe(409);
@@ -159,17 +164,17 @@ describe.skipIf(!hasTestDb)("Phase 4: public booking page, inquiries, Rework", (
       ["Self-Drive card", { ...SD, paymentMethod: "card" }],
       ["With Driver", { ...WD }],
     ])("%s", async (_name, search) => {
-      const r = await publicQuote({ search, vehicleId: sedan.id }, NOW);
+      const r = await publicQuote({ search, option: "sedan_primo" }, NOW);
       if (!r.body.ok) throw new Error(r.body.error);
       const s = await getSettings();
-      const priced = priceQuote(publicQuoteForm(searchSchema.parse(search), { id: sedan.id, bodyType: "sedan", category: "primo" }, s.fuel_prices_centavos, "public_price"), {
+      const priced = priceQuote(publicQuoteForm(searchSchema.parse(search), { bodyType: "sedan", category: "primo" }, s.fuel_prices_centavos, "public_price"), {
         card: EXPECTED_RATE_CARD_V1,
         holidays: [],
         client: null,
         vehicle: { bodyType: "sedan", fuelType: "gasoline" },
       });
       expect(r.body.detail!.total).toBe(publicTotal(priced.result));
-      expect(r.body.vehicles[0].total).toBe(publicTotal(priced.result));
+      expect(r.body.options[0].total).toBe(publicTotal(priced.result));
       expect(r.body.detail!.lines.map((l) => l.amount)).toEqual(priced.result.lines.map((l) => l.amount));
     });
   });
@@ -182,7 +187,7 @@ describe.skipIf(!hasTestDb)("Phase 4: public booking page, inquiries, Rework", (
       expect(r.body.reference).toBe("REQ-2026-0001");
 
       const [inq] = await db.select().from(inquiries);
-      expect(inq).toMatchObject({ reference: "REQ-2026-0001", status: "new", service: "self_drive", vehicleId: sedan.id });
+      expect(inq).toMatchObject({ reference: "REQ-2026-0001", status: "new", service: "self_drive", vehicleId: null });
       expect(inq.utm).toEqual({ utm_source: "facebook", utm_campaign: "dec", fbclid: "IwAR-invented" });
       expect(inq.meta).toEqual({ ip: "203.0.113.10", userAgent: "Vitest Invented UA" });
 
@@ -191,7 +196,7 @@ describe.skipIf(!hasTestDb)("Phase 4: public booking page, inquiries, Rework", (
       expect(c.reworkSentAt).toBeInstanceOf(Date);
 
       const [q] = await db.select().from(quotations).where(eq(quotations.id, inq.quotationId!));
-      expect(q).toMatchObject({ kind: "formal", status: "draft", clientId: c.id, vehicleId: sedan.id, consultantId: null, number: null });
+      expect(q).toMatchObject({ kind: "formal", status: "draft", clientId: c.id, vehicleId: null, bodyType: "sedan", category: "primo", consultantId: null, number: null });
       expect(q.result).not.toBeNull();
       // New client: the draft has the 5% discount; the page showed the price without it.
       expect(q.totalCentavos).toBeLessThan(inq.shownTotalCentavos!);
@@ -247,7 +252,7 @@ describe.skipIf(!hasTestDb)("Phase 4: public booking page, inquiries, Rework", (
     });
 
     it("With Driver request", async () => {
-      const r = await submit({ search: WD, vehicleId: van.id, details: { fullName: "Wes Invented", phone: "09175550202", pickupAddress: "Invented Home", dropoffAddress: "Invented Resort", passengers: 8, luggage: "4 bags", itinerary: "Loop" } });
+      const r = await submit({ search: WD, option: "van", details: { fullName: "Wes Invented", phone: "09175550202", pickupAddress: "Invented Home", dropoffAddress: "Invented Resort", passengers: 8, luggage: "4 bags", itinerary: "Loop" } });
       expect(r.status).toBe(201);
       const [row] = await db.select().from(outbox);
       expect((row.payload as { lead: Record<string, unknown> }).lead).toMatchObject({
@@ -324,7 +329,7 @@ describe.skipIf(!hasTestDb)("Phase 4: public booking page, inquiries, Rework", (
 
       const b = ok(await convertToBooking(sales, { quotationId: q.id }));
       const [booking] = await db.select().from(bookings).where(eq(bookings.id, b.id));
-      expect(booking).toMatchObject({ deliveryAddress: "Door 9, Invented Ave, Davao City", idsPresented: ["Passport"], sourceChannel: "website" });
+      expect(booking).toMatchObject({ deliveryAddress: "Door 9, Invented Ave, Davao City", idsPresented: ["Passport"], sourceChannel: "website", vehicleId: null, bodyType: "sedan", category: "primo" });
       expect((await db.select().from(inquiries).where(eq(inquiries.id, inq.id)))[0].status).toBe("converted");
     });
 
@@ -344,7 +349,7 @@ describe.skipIf(!hasTestDb)("Phase 4: public booking page, inquiries, Rework", (
     async function staffIssue(clientId: string) {
       const s = await getSettings();
       const f: QuoteFormInput = {
-        ...publicQuoteForm(searchSchema.parse(SD), { id: sedan2.id, bodyType: "sedan", category: "premium" }, s.fuel_prices_centavos, "draft"),
+        ...publicQuoteForm(searchSchema.parse(SD), { bodyType: "sedan", category: "premium" }, s.fuel_prices_centavos, "draft"),
         clientId,
       };
       const { id } = ok(await saveDraft(sales, { form: f }));

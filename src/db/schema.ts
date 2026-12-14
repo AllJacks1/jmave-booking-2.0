@@ -170,7 +170,7 @@ export const auditLog = pgTable(
 // ---------------------------------------------------------------------------
 
 export { BODY_TYPES, FUEL_TYPES };
-export const bodyTypeEnum = pgEnum("body_type", BODY_TYPES);
+/** Body type columns are text: built-in keys plus the ones added on a rate card (src/lib/pricing/catalog.ts). */
 export const fuelTypeEnum = pgEnum("fuel_type", FUEL_TYPES);
 export const OWNERSHIPS = ["owned", "operator", "hired"] as const;
 export const ownershipEnum = pgEnum("ownership", OWNERSHIPS);
@@ -190,7 +190,7 @@ export const vehicles = pgTable(
     chassisNo: text("chassis_no"),
     engineNo: text("engine_no"),
     engine: text("engine"),
-    bodyType: bodyTypeEnum("body_type"),
+    bodyType: text("body_type"),
     fuelType: fuelTypeEnum("fuel_type"),
     tankCapacityL: integer("tank_capacity_l"),
     ownership: ownershipEnum("ownership").notNull().default("owned"),
@@ -346,7 +346,7 @@ export const quotations = pgTable(
     /** Client name as quoted (optional free text on quick quotations; snapshot on formal). */
     clientName: text("client_name"),
     vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
-    bodyType: bodyTypeEnum("body_type"),
+    bodyType: text("body_type"),
     category: text("category"),
     startAt: timestamp("start_at", { withTimezone: true }),
     endAt: timestamp("end_at", { withTimezone: true }),
@@ -452,6 +452,14 @@ export const bookings = pgTable(
     vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "restrict" }),
     /** Vehicle text from the old log when no vehicle matched on import. */
     vehicleLabel: text("vehicle_label"),
+    /**
+     * Type and category booked (from the quotation). The specific car (`vehicleId`)
+     * is assigned at confirm and must match these unless an Admin overrides.
+     */
+    bodyType: text("body_type"),
+    category: text("category"),
+    /** Admin+ reason when the assigned car does not match the booked type/category. */
+    vehicleMismatchReason: text("vehicle_mismatch_reason"),
     service: serviceEnum("service").notNull(),
     status: bookingStatusEnum("status").notNull().default("pending_reservation"),
     startAt: timestamp("start_at", { withTimezone: true }).notNull(),

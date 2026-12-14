@@ -15,7 +15,8 @@ import type { PricingBasis } from "./inputs";
 import { ceilTo, mulDiv, remarkNumber, remarkPesos } from "./math";
 import type { RateCardData } from "./rate-card";
 import { selfDriveSchedule } from "./schedule";
-import { BODY_TYPE_LABELS, type BodyType, type Service } from "./types";
+import { bodyTypeLabel, vehicleCatalog } from "./catalog";
+import type { BodyType, Service } from "./types";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -152,7 +153,7 @@ export function computeReturnCharges(card: RateCardData, input: ReturnChargeInpu
       kind: "extension",
       code: "check_in_late_return",
       label: "Late return",
-      remark: `${lateHours} h × ₱${remarkPesos(rate)} (${BODY_TYPE_LABELS[input.bodyType]})`,
+      remark: `${lateHours} h × ₱${remarkPesos(rate)} (${bodyTypeLabel(vehicleCatalog(card), input.bodyType)})`,
       amount: lateHours * rate,
     });
   }

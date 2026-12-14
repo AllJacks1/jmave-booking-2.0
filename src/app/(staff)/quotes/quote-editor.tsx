@@ -2,7 +2,7 @@
 
 import { ClipboardCopyIcon, FileDownIcon, FileTextIcon, Loader2Icon, PrinterIcon, SaveIcon, SendIcon, TriangleAlertIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type Control, type FieldPath } from "react-hook-form";
 import { toast } from "sonner";
 import { NumberField, PesoField, SwitchField, TextareaField, TextField } from "@/components/form-fields";
@@ -12,14 +12,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  BODY_CATEGORIES,
-  BODY_TYPE_LABELS,
-  BODY_TYPES,
-  CATEGORY_LABELS,
   DRIVER_RATE_MODE_LABELS,
   DRIVING_TERM_LABELS,
   OT_SLOT_LABELS,
@@ -29,13 +26,16 @@ import {
   SD_PROMO_LABELS,
   SERVICE_AREA_LABELS,
   WD_PACKAGE_LABELS,
+  findBody,
+  type AddOn,
   type BodyType,
+  type VehicleCatalog,
 } from "@/lib/pricing";
 import { durationText, fmtDayDate, fmtPeso, fmtTime, quoteText, type QuoteDoc } from "@/lib/quotes/document";
 import type { QuoteFormInput } from "@/lib/quotes/schema";
 import type { PricePreview } from "@/lib/quotes/service";
 import { cn } from "@/lib/utils";
-import { AvailabilityNote } from "@/components/bookings/availability-note";
+import { TypeAvailabilityNote } from "@/components/bookings/type-availability-note";
 import { Money } from "@/components/money";
 import { PriceLadder, ServiceBand, SheetFacts, type SheetFact } from "@/components/quotes/price-sheet";
 import { issueQuotationAction, previewPriceAction, saveDraftAction, saveQuickAction } from "./actions";
@@ -56,6 +56,10 @@ type Props = {
   /** Sales+ may redeem rewards on formal quotations. */
   canRedeem?: boolean;
   revisedFromNumber?: string | null;
+  /** Vehicle rows of the active rate card (body type and category choices). */
+  catalog: VehicleCatalog;
+  /** Add-on fees of the active rate card, per service (ticked per quotation). */
+  addOns: { selfDrive: AddOn[]; withDriver: AddOn[] };
 };
 
 const METHODS = [
@@ -241,14 +245,19 @@ export function QuoteEditor(props: Props) {
   const blacklisted = client?.isBlacklisted ?? false;
   const vehicle = vehicles.find((v) => v.id === values.vehicleId) ?? null;
   const bodyType = (vehicle?.bodyType ?? values.bodyType) as BodyType;
-  const cats = BODY_CATEGORIES[bodyType];
+  const body = findBody(props.catalog, bodyType);
+  const cats = useMemo(() => body?.categories.map((c) => c.key) ?? [], [body]);
+  /** The body type also has a row without a category ("Standard"). */
+  const baseRow = body?.baseRow ?? false;
 
   // Keep the category valid for the body type.
   useEffect(() => {
     const c = getValues("category");
     if (cats.length === 0 && c !== null) setValue("category", null);
-    if (cats.length > 0 && (!c || !cats.includes(c))) setValue("category", cats.includes("primo") ? "primo" : cats[0]);
-  }, [bodyType, cats, getValues, setValue]);
+    if (cats.length > 0 && (c ? !cats.includes(c) : !baseRow)) {
+      setValue("category", baseRow ? null : cats.includes("primo") ? "primo" : cats[0]);
+    }
+  }, [bodyType, cats, baseRow, getValues, setValue]);
 
   const sd = service === "self_drive";
 
@@ -292,21 +301,25 @@ export function QuoteEditor(props: Props) {
                 ))}
               </div>
             </div>
-            <Choice
-              control={control}
-              name="vehicleId"
-              label="Vehicle"
-              noneLabel="Any (by body type)"
-              options={vehicles.map((v) => ({ value: v.id, label: `${v.displayName}${v.plate ? ` · ${v.plate}` : ""}` }))}
-              description="Optional until booking."
-            />
-            {mode === "formal" && values.vehicleId ? <AvailabilityNote availability={preview?.availability ?? null} /> : null}
+            {values.vehicleId ? (
+              // Quotations made before cars were assigned at confirm may still name one.
+              <div className="flex flex-col gap-1 sm:col-span-2" data-testid="legacy-vehicle">
+                <Label>Car (from an earlier version)</Label>
+                <p className="flex items-center gap-3 text-sm">
+                  <span>{vehicle ? `${vehicle.displayName}${vehicle.plate ? ` · ${vehicle.plate}` : ""}` : "Car no longer active"}</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setValue("vehicleId", null)}>
+                    Remove car
+                  </Button>
+                </p>
+                <p className="text-xs text-muted-foreground">New quotations carry only the type and category. The car is assigned when the booking is confirmed.</p>
+              </div>
+            ) : null}
             <Choice
               control={control}
               name="bodyType"
               label="Body type"
               disabled={!!vehicle?.bodyType}
-              options={BODY_TYPES.map((b) => ({ value: b, label: BODY_TYPE_LABELS[b] }))}
+              options={props.catalog.bodies.map((b) => ({ value: b.key, label: b.label }))}
               display={vehicle?.bodyType ?? undefined}
             />
             <Choice
@@ -314,9 +327,10 @@ export function QuoteEditor(props: Props) {
               name="category"
               label="Category"
               disabled={cats.length === 0}
-              options={cats.map((c) => ({ value: c, label: !sd && c === "budgetmile" ? "Regular (Budgetmile)" : CATEGORY_LABELS[c] }))}
-              noneLabel={cats.length === 0 ? "Standard" : undefined}
+              options={(body?.categories ?? []).map((c) => ({ value: c.key, label: !sd && c.key === "budgetmile" ? "Regular (Budgetmile)" : c.label }))}
+              noneLabel={cats.length === 0 || baseRow ? "Standard" : undefined}
             />
+            {mode === "formal" ? <TypeAvailabilityNote availability={preview?.availability ?? null} className="sm:col-span-2" /> : null}
             {mode === "quick" ? (
               <TextField control={control} name="clientName" label="Client name (optional)" autoComplete="off" />
             ) : null}
@@ -523,6 +537,12 @@ export function QuoteEditor(props: Props) {
                 ) : null}
               </>
             )}
+            <AddOnChecks
+              key={sd ? "sd" : "wd"}
+              control={control}
+              name={sd ? "sdAddOns" : "wdAddOns"}
+              list={sd ? props.addOns.selfDrive : props.addOns.withDriver}
+            />
           </CardContent>
         </Card>
 
@@ -747,6 +767,40 @@ function RewardsCard({
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+/** Add-on fees of the rate card as checkboxes (one line each, per booking). Ticked keys the card no longer has stay listed so they can be unticked. */
+function AddOnChecks({ control, name, list }: { control: Control<QuoteFormInput>; name: "sdAddOns" | "wdAddOns"; list: AddOn[] }) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => {
+        const ticked: string[] = (field.value as string[] | undefined) ?? [];
+        const gone = ticked.filter((k) => !list.some((a) => a.key === k));
+        if (!list.length && !gone.length) return <></>;
+        const toggle = (key: string, on: boolean) => field.onChange(on ? [...ticked, key] : ticked.filter((k) => k !== key));
+        return (
+          <fieldset className="flex flex-col gap-2 sm:col-span-2" data-testid="add-ons">
+            <legend className="mb-1 text-sm font-medium">Add-on fees</legend>
+            {list.map((a) => (
+              <Label key={a.key} className="flex items-center gap-2 font-normal">
+                <Checkbox checked={ticked.includes(a.key)} onCheckedChange={(v) => toggle(a.key, v === true)} />
+                <span>{a.label}</span>
+                <span className="text-muted-foreground tabular-nums">{fmtPeso(a.amount)} per booking</span>
+              </Label>
+            ))}
+            {gone.map((k) => (
+              <Label key={k} className="flex items-center gap-2 font-normal text-muted-foreground">
+                <Checkbox checked onCheckedChange={() => toggle(k, false)} />
+                <span>{k} (no longer on the rate card)</span>
+              </Label>
+            ))}
+          </fieldset>
+        );
+      }}
+    />
   );
 }
 

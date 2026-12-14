@@ -49,7 +49,7 @@ export async function updateScheduleAction(input: BookingScheduleInput) {
   return refresh(await updateBookingSchedule(await getCurrentUser(), input), "/clients");
 }
 
-export async function confirmBookingAction(input: { id: string; withoutRf?: boolean; withoutRfReason?: string }) {
+export async function confirmBookingAction(input: { id: string; withoutRf?: boolean; withoutRfReason?: string; vehicleId?: string | null; mismatchReason?: string }) {
   return refresh(await confirmBooking(await getCurrentUser(), input), "/clients");
 }
 

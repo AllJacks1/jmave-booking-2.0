@@ -1,8 +1,8 @@
 import type { z } from "zod";
 import { applyBps, kmToMetres, mulDiv, remarkNumber, remarkPesos, toTenths } from "./math";
 import type { RateCardData } from "./rate-card";
+import { defaultFuelFor, vehicleCatalog, type CatalogSource } from "./catalog";
 import {
-  defaultFuelType,
   PricingInputError,
   type BodyType,
   type FuelType,
@@ -40,11 +40,12 @@ export function terminalFee(bps: number, amount: number, method: PaymentMethod):
 }
 
 export function fuelPriceFor(
+  card: CatalogSource,
   bodyType: BodyType,
   fuelType: FuelType | null,
   prices: Record<FuelType, number>,
 ): { type: FuelType; price: number } {
-  const type = fuelType ?? defaultFuelType(bodyType);
+  const type = fuelType ?? defaultFuelFor(vehicleCatalog(card), bodyType);
   return { type, price: prices[type] };
 }
 

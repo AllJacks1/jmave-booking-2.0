@@ -16,7 +16,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { BLOCK_KIND_LABELS, BLOCK_KINDS, BOOKING_STATUS_LABELS, type BlockKind } from "@/lib/bookings/constants";
 import type { CalendarView, PlacedBar } from "@/lib/calendar/layout";
 import type { CalendarItem, CalendarVehicle } from "@/lib/calendar/service";
-import { BODY_TYPE_LABELS } from "@/lib/pricing/types";
 import { SERVICE_LABELS } from "@/lib/pricing/types";
 import { fmtShortDateTime } from "@/lib/quotes/document";
 import { addDaysToKey, manilaDateKey, manilaTime, weekdayShort } from "@/lib/time";
@@ -84,7 +83,7 @@ export function CalendarGrid({
 
   const newBlock = (vehicleId?: string, date?: string) => {
     const d = date ?? today;
-    setBlock({ id: null, vehicleId: vehicleId ?? rows[0]?.vehicle.id ?? "", kind: "maintenance", startDate: d, startTime: "08:00", endDate: addDaysToKey(d, 1), endTime: "08:00", reason: "" });
+    setBlock({ id: null, vehicleId: vehicleId ?? rows.find((r) => !r.vehicle.unassigned)?.vehicle.id ?? "", kind: "maintenance", startDate: d, startTime: "08:00", endDate: addDaysToKey(d, 1), endTime: "08:00", reason: "" });
   };
 
   return (
@@ -119,13 +118,14 @@ export function CalendarGrid({
               <div className="col-span-full px-3 py-8 text-center text-muted-foreground">No vehicles match.</div>
             ) : null}
             {rows.map((row, i) => {
-              const header = i === 0 || row.vehicle.bodyType !== rows[i - 1].vehicle.bodyType;
+              const prev = rows[i - 1]?.vehicle;
+              const header = i === 0 || Boolean(row.vehicle.unassigned) !== Boolean(prev?.unassigned) || (!row.vehicle.unassigned && row.vehicle.bodyType !== prev?.bodyType);
               const height = row.lanes * LANE_PX + 8;
               return (
                 <Row key={row.vehicle.id}>
                   {header ? (
                     <div className="sticky left-0 col-span-full border-b bg-muted/40 px-3 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                      {row.vehicle.bodyType ? BODY_TYPE_LABELS[row.vehicle.bodyType] : "Other"}
+                      {row.vehicle.unassigned ? "Pending · car not assigned yet" : (row.vehicle.bodyLabel ?? "Other")}
                     </div>
                   ) : null}
                   <div className="sticky left-0 z-10 flex flex-col justify-center border-b bg-card px-3 py-1" style={{ minHeight: height }}>
@@ -137,7 +137,7 @@ export function CalendarGrid({
                   <div className="relative border-b" style={{ gridColumn: `span ${days.length}`, minHeight: height }} data-testid={`calendar-row-${row.vehicle.id}`}>
                     <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}>
                       {days.map((d) =>
-                        canQuote ? (
+                        canQuote && !row.vehicle.unassigned ? (
                           <Link
                             key={d}
                             href={`/quotes/new?vehicle=${row.vehicle.id}&date=${d}`}
@@ -259,11 +259,13 @@ export function CalendarGrid({
               <div className="grid gap-1.5">
                 <Label htmlFor="blk-vehicle">Vehicle</Label>
                 <select id="blk-vehicle" className={selectClass} value={block.vehicleId} onChange={(e) => setBlock({ ...block, vehicleId: e.target.value })}>
-                  {rows.map((r) => (
-                    <option key={r.vehicle.id} value={r.vehicle.id}>
-                      {r.vehicle.name}
-                    </option>
-                  ))}
+                  {rows
+                    .filter((r) => !r.vehicle.unassigned)
+                    .map((r) => (
+                      <option key={r.vehicle.id} value={r.vehicle.id}>
+                        {r.vehicle.name}
+                      </option>
+                    ))}
                 </select>
               </div>
               <div className="grid gap-1.5">

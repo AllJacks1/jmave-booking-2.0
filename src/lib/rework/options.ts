@@ -8,7 +8,8 @@
  */
 import { z } from "zod";
 import { ID_TYPES, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, SOURCE_CHANNEL_LABELS, SOURCE_CHANNELS } from "@/lib/bookings/constants";
-import { BODY_CATEGORIES, BODY_TYPE_LABELS, BODY_TYPES, CATEGORY_LABELS, SERVICES } from "@/lib/pricing/types";
+import { BUILT_IN_CATALOG, bodyTypeLabel, categoryLabel, type VehicleCatalog } from "@/lib/pricing/catalog";
+import { BODY_TYPE_LABELS, BODY_TYPES, SERVICES } from "@/lib/pricing/types";
 
 export const DRIVERS_LICENSE_TYPES = ["professional", "non_professional"] as const;
 export type DriversLicenseType = (typeof DRIVERS_LICENSE_TYPES)[number];
@@ -20,8 +21,12 @@ export const DRIVERS_LICENSE_LABELS: Record<DriversLicenseType, string> = {
 /** Deal-source key for the public booking page; staff intakes use their source channel. */
 export const WEBSITE_DEAL_SOURCE = "website_booking_page";
 
-/** Car-type keys: each body type, and `body:category` for categorised ones (falls back to the body type). */
-export const CAR_TYPE_KEYS: string[] = BODY_TYPES.flatMap((b) => [b, ...BODY_CATEGORIES[b].map((c) => `${b}:${c}`)]);
+/** Car-type keys: each body type, and `body:category` for its categories (falls back to the body type). */
+export function carTypeKeys(catalog: VehicleCatalog = BUILT_IN_CATALOG): string[] {
+  return catalog.bodies.flatMap((b) => [b.key, ...b.categories.map((c) => `${b.key}:${c.key}`)]);
+}
+/** Built-in car-type keys (body types and categories added on the active rate card: `carTypeKeys(activeCatalog)`). */
+export const CAR_TYPE_KEYS: string[] = carTypeKeys();
 
 export const REWORK_OPTION_FIELDS = {
   services: {
@@ -72,10 +77,10 @@ export type ReworkOptionField = keyof typeof REWORK_OPTION_FIELDS;
 export const REWORK_OPTION_FIELD_KEYS = Object.keys(REWORK_OPTION_FIELDS) as ReworkOptionField[];
 
 /** Human label for an option key on the settings page. */
-export function optionKeyLabel(field: ReworkOptionField, key: string): string {
+export function optionKeyLabel(field: ReworkOptionField, key: string, catalog: VehicleCatalog = BUILT_IN_CATALOG): string {
   if (field === "car_type") {
-    const [b, c] = key.split(":") as [keyof typeof BODY_TYPE_LABELS, keyof typeof CATEGORY_LABELS | undefined];
-    return c ? `${BODY_TYPE_LABELS[b]} · ${CATEGORY_LABELS[c]}` : BODY_TYPE_LABELS[b];
+    const [b, c] = key.split(":");
+    return c ? `${bodyTypeLabel(catalog, b)} · ${categoryLabel(catalog, b, c)}` : bodyTypeLabel(catalog, b);
   }
   if (field === "deal_sources" && key === WEBSITE_DEAL_SOURCE) return "Public booking page";
   if (field === "deal_sources") return SOURCE_CHANNEL_LABELS[key as keyof typeof SOURCE_CHANNEL_LABELS] ?? key;

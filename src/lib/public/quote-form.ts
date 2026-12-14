@@ -13,7 +13,8 @@
 import type { QuoteForm, QuoteFormInput } from "@/lib/quotes/schema";
 import { quoteFormSchema } from "@/lib/quotes/schema";
 import { newQuoteForm } from "@/lib/quotes/defaults";
-import { BODY_CATEGORIES, CATEGORIES, terminalFeePct, type BodyType, type Category, type FuelType } from "@/lib/pricing/types";
+import { BUILT_IN_CATALOG, findBody, type VehicleCatalog } from "@/lib/pricing/catalog";
+import { terminalFeePct, type BodyType, type Category, type FuelType } from "@/lib/pricing/types";
 import type { SelfDriveResult } from "@/lib/pricing/self-drive";
 import type { WithDriverResult } from "@/lib/pricing/with-driver";
 import { ID_TYPES } from "@/lib/bookings/constants";
@@ -34,12 +35,16 @@ export type PublicVehicleRow = {
 };
 
 /** The category the public page prices with, or null when the car cannot be priced (hidden). */
-export function publicCategory(v: Pick<PublicVehicleRow, "bodyType" | "category">): { ok: boolean; category: Category | null } {
-  if (!v.bodyType) return { ok: false, category: null };
-  const cats = BODY_CATEGORIES[v.bodyType];
-  if (cats.length === 0) return { ok: true, category: null };
-  const c = v.category as Category | null;
-  if (c && (CATEGORIES as readonly string[]).includes(c) && cats.includes(c)) return { ok: true, category: c };
+export function publicCategory(
+  v: Pick<PublicVehicleRow, "bodyType" | "category">,
+  catalog: VehicleCatalog = BUILT_IN_CATALOG,
+): { ok: boolean; category: Category | null } {
+  const body = v.bodyType ? findBody(catalog, v.bodyType) : undefined;
+  if (!body) return { ok: false, category: null };
+  if (body.categories.length === 0) return { ok: true, category: null };
+  const c = v.category;
+  if (c && body.categories.some((x) => x.key === c)) return { ok: true, category: c };
+  if (!c && body.baseRow) return { ok: true, category: null };
   return { ok: false, category: null };
 }
 
@@ -66,16 +71,19 @@ function stripPlate(name: string, plate: string | null): string {
 
 export type FormPurpose = "public_price" | "draft";
 
-/** Public search (+ details) for one vehicle → a full quotation form. */
+/**
+ * Public search (+ details) for one car type + category → a full quotation form.
+ * The form names no car (`vehicleId: null`): staff assign one when they confirm the booking.
+ */
 export function publicQuoteForm(
   search: Search,
-  vehicle: Pick<PublicVehicleRow, "id" | "bodyType" | "category">,
+  vehicle: Pick<PublicVehicleRow, "bodyType" | "category">,
   fuelPrices: QuoteForm["fuelPrices"],
   purpose: FormPurpose,
-  extra: { clientId?: string | null; details?: Details | null; reference?: string | null } = {},
+  extra: { clientId?: string | null; details?: Details | null; reference?: string | null; catalog?: VehicleCatalog } = {},
 ): QuoteForm {
   const base = newQuoteForm("formal", fuelPrices);
-  const { category } = publicCategory(vehicle);
+  const { category } = publicCategory(vehicle, extra.catalog);
   const d = extra.details ?? null;
   const method = search.paymentMethod;
   const form: QuoteFormInput = {
@@ -84,7 +92,7 @@ export function publicQuoteForm(
     clientId: extra.clientId ?? null,
     clientName: d?.fullName ?? "",
     repeat: purpose === "public_price" ? "repeat" : "auto",
-    vehicleId: vehicle.id,
+    vehicleId: null,
     bodyType: vehicle.bodyType ?? "sedan",
     category,
     startDate: search.startDate,

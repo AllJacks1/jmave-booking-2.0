@@ -16,7 +16,9 @@ import { selfDriveInputSchema, type SelfDriveInput, type SelfDriveParsed } from 
 import { applyBps, remarkNumber, remarkPesos } from "./math";
 import { rewardsLines, type RewardsRedemption } from "./rewards";
 import type { RateCardData } from "./rate-card";
-import { BODY_TYPE_LABELS, rateKeyFor, type PriceLine, type PricingContext } from "./types";
+import { addOnLines } from "./add-ons";
+import { bodyTypeLabel, rateKeyFor, vehicleCatalog } from "./catalog";
+import type { PriceLine, PricingContext } from "./types";
 
 export type SelfDrivePayable = {
   terminalFees: { rental: number; reservation: number; deposit: number };
@@ -54,8 +56,9 @@ export function priceSelfDrive(
 ): SelfDriveResult {
   const input = parseInput(selfDriveInputSchema, rawInput);
   const sd = card.selfDrive;
+  // Resolve the row first: an unknown body type or category is a PricingInputError.
+  const key = rateKeyFor(input.bodyType, input.category, card);
   const cls = card.vehicleClasses[input.bodyType];
-  const key = rateKeyFor(input.bodyType, input.category);
   const days = input.days;
   const warnings: string[] = [];
   const lines: PriceLine[] = [];
@@ -94,7 +97,7 @@ export function priceSelfDrive(
   }
 
   // 4. Carwash, once
-  lines.push(line("carwash", "Carwash", cls.carwash, `${BODY_TYPE_LABELS[input.bodyType]} carwash`));
+  lines.push(line("carwash", "Carwash", cls.carwash, `${bodyTypeLabel(vehicleCatalog(card), input.bodyType)} carwash`));
 
   // 5. Delivery / pick-up as typed
   if (input.deliveryFee > 0) lines.push(line("delivery_fee", "Delivery fee", input.deliveryFee));
@@ -124,7 +127,7 @@ export function priceSelfDrive(
 
   // 9. Fuel (PLAN Q2: behind includeFuel)
   if (input.includeFuel && input.oneWayDistanceKm > 0) {
-    const { price } = fuelPriceFor(input.bodyType, input.fuelType, input.fuelPrices);
+    const { price } = fuelPriceFor(card, input.bodyType, input.fuelType, input.fuelPrices);
     const amount = fuelCost(input.oneWayDistanceKm, 20, cls.kmPerLiter, price);
     if (amount > 0) {
       lines.push(line("fuel", "Fuel", amount, fuelRemark(input.oneWayDistanceKm, 20, cls.kmPerLiter, price)));
@@ -143,6 +146,11 @@ export function priceSelfDrive(
       ),
     );
   }
+
+  // 11. Add-on fees ticked on the quotation, per booking
+  const addOns = addOnLines(card, "selfDrive", input.addOns);
+  lines.push(...addOns.lines);
+  warnings.push(...addOns.warnings);
 
   const subtotal = sum(lines);
 

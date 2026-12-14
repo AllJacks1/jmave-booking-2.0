@@ -3,6 +3,9 @@
  * here (enforced by eslint `no-restricted-imports`).
  */
 export * from "./types";
+export * from "./catalog";
+export * from "./vehicle-rows";
+export * from "./add-ons";
 export * from "./inputs";
 export * from "./rate-card";
 export { EXPECTED_RATE_CARD_V1 } from "./expected-v1";

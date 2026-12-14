@@ -8,10 +8,10 @@ import { newShareToken } from "./share-token";
 import { can } from "@/lib/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
 import { nextQuotationNumber } from "@/lib/numbering";
-import { CATEGORY_LABELS, PricingInputError, rateCardDataSchema, type BodyType, type Category, type RateCardData } from "@/lib/pricing";
+import { BUILT_IN_CATALOG, categoryLabel, PricingInputError, rateCardDataSchema, vehicleCatalog, type BodyType, type Category, type RateCardData, type VehicleCatalog } from "@/lib/pricing";
 import { searchClients } from "@/lib/clients/service";
-import { checkAvailability, type Availability } from "@/lib/bookings/availability";
-import { holidayDates } from "@/lib/rates/service";
+import { checkTypeAvailability, type TypeAvailability } from "@/lib/bookings/type-availability";
+import { catalogOfCard, holidayDates } from "@/lib/rates/service";
 import { getSettings } from "@/lib/settings/service";
 import { terminalFeeBpsOf } from "@/lib/settings/schema";
 import { maybeSendStaffIntake } from "@/lib/rework/leads";
@@ -154,8 +154,8 @@ export type PricePreview = {
   clientIsRepeat: boolean | null;
   vehicleLabel: string | null;
   client: { id: string; fullName: string; isBlacklisted: boolean; blacklistReason: string | null; isRepeat: boolean; clientType: string } | null;
-  /** Formal quotations with a specific vehicle: is it free for the priced window? */
-  availability: Availability | null;
+  /** How many cars of the priced type + category are free for the priced window. */
+  availability: TypeAvailability | null;
   /** The client's loyalty card (for redemption), and why the redemption cannot be issued. */
   loyalty: LoyaltySummary | null;
   rewardsProblem: string | null;
@@ -177,8 +177,9 @@ export const previewPrice = defineAction({
     const l = await loadContext(db, form);
     const { priced, error } = tryPrice(form, l);
     const { bodyType, category } = priced ?? { bodyType: l.vehicle?.bodyType ?? form.bodyType, category: form.category };
-    const availability =
-      priced && l.vehicle ? await checkAvailability(db, { vehicleId: l.vehicle.id, startAt: priced.startAt, endAt: priced.endAt }) : null;
+    const availability = priced
+      ? await checkTypeAvailability(db, { bodyType: priced.bodyType, category: priced.category }, priced, vehicleCatalog(l.card.data))
+      : null;
     const [loyalty, rewardsProblem] = await Promise.all([
       loyaltySummary(db, form.clientId),
       priced ? checkRedeemable(db, form.clientId, redemptionOf(priced.result)) : Promise.resolve(null),
@@ -193,7 +194,7 @@ export const previewPrice = defineAction({
       endAt: priced?.endAt.toISOString() ?? null,
       schedule: priced?.schedule ?? null,
       clientIsRepeat: priced?.clientIsRepeat ?? null,
-      vehicleLabel: vehicleLabel(l.vehicle?.displayName ?? null, bodyType, category),
+      vehicleLabel: vehicleLabel(l.vehicle?.displayName ?? null, bodyType, category, vehicleCatalog(l.card.data)),
       client: l.client
         ? {
             id: l.client.id,
@@ -517,7 +518,8 @@ async function toView(row: QuotationRow): Promise<QuotationView> {
 }
 
 /** Client-facing document from a stored row (issued/quick only; needs a result). */
-export function toDoc(row: QuotationRow, business: Business): QuoteDoc | null {
+/** `catalog`: vehicle rows of the card the quotation was priced with (`catalogOfCard(row.rateCardId)`), for row labels. */
+export function toDoc(row: QuotationRow, business: Business, catalog: VehicleCatalog = BUILT_IN_CATALOG): QuoteDoc | null {
   if (!row.result || !row.startAt || !row.endAt || !row.bodyType) return null;
   const snap = (row.snapshot ?? {}) as Partial<QuoteSnapshot>;
   const category = (row.category as Category | null) ?? null;
@@ -534,10 +536,10 @@ export function toDoc(row: QuotationRow, business: Business): QuoteDoc | null {
     consultantName: snap.consultantName ?? null,
     clientName: snap.clientName ?? row.clientName,
     clientFbName: snap.clientFbName ?? null,
-    vehicleLabel: vehicleLabel(snap.vehicleName ?? null, row.bodyType, category),
+    vehicleLabel: vehicleLabel(snap.vehicleName ?? null, row.bodyType, category, catalog),
     vehicleName: snap.vehicleName ?? null,
-    bodyLabel: bodyLabel(row.bodyType, null),
-    categoryLabel: category ? CATEGORY_LABELS[category] : null,
+    bodyLabel: bodyLabel(row.bodyType, null, catalog),
+    categoryLabel: category ? categoryLabel(catalog, row.bodyType, category) : null,
     form: quoteFormSchema.parse(upgradeStoredForm(row.inputs, row.result)),
     result: clientResult(upgradeStoredResult(row.result)),
   };
@@ -546,7 +548,7 @@ export function toDoc(row: QuotationRow, business: Business): QuoteDoc | null {
 export async function getDocById(id: string): Promise<{ row: QuotationRow; doc: QuoteDoc } | null> {
   const [row] = await db.select().from(quotations).where(eq(quotations.id, id));
   if (!row) return null;
-  const doc = toDoc(row, (await getSettings()).business);
+  const doc = toDoc(row, (await getSettings()).business, await catalogOfCard(row.rateCardId));
   return doc ? { row, doc: await withReservation(doc, row.id) } : null;
 }
 
@@ -564,7 +566,7 @@ export async function getByShareToken(token: string): Promise<{ row: QuotationRo
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const [row] = await db.select().from(quotations).where(eq(quotations.shareToken, token));
   if (!row || row.kind !== "formal" || !row.issuedAt) return null;
-  const doc = toDoc(row, (await getSettings()).business);
+  const doc = toDoc(row, (await getSettings()).business, await catalogOfCard(row.rateCardId));
   return doc ? { row, doc: await withReservation(doc, row.id) } : null;
 }
 
@@ -672,7 +674,7 @@ export async function dashboardData(actor: CurrentUser, now = new Date()) {
 
 export async function listVehiclesForQuotes() {
   return db
-    .select({ id: vehicles.id, displayName: vehicles.displayName, plate: vehicles.plate, bodyType: vehicles.bodyType, fuelType: vehicles.fuelType })
+    .select({ id: vehicles.id, displayName: vehicles.displayName, plate: vehicles.plate, bodyType: vehicles.bodyType, category: vehicles.category, fuelType: vehicles.fuelType })
     .from(vehicles)
     .where(eq(vehicles.active, true))
     .orderBy(asc(vehicles.sortOrder), asc(vehicles.displayName));

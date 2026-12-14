@@ -71,6 +71,20 @@
       "when": 1796174572687,
       "tag": "0009_paymaya",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796781765959,
+      "tag": "0010_rate_card_vehicle_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797223080354,
+      "tag": "0011_booking_vehicle_type",
+      "breakpoints": true
     }
   ]
 }

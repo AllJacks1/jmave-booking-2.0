@@ -49,10 +49,13 @@ export const searchSchema = z
 export type SearchInput = z.input<typeof searchSchema>;
 export type Search = z.output<typeof searchSchema>;
 
+/** A car type + category on the public page: the rate-row key (`sedan_primo`, `compact`). */
+const optionKey = z.string({ error: "Choose a car type" }).min(1, "Choose a car type").max(90).regex(/^[a-z0-9_-]+$/, "Choose a car type");
+
 export const quoteRequestSchema = z.object({
   search: searchSchema,
-  /** Price one vehicle (summary step); omitted = list every available vehicle. */
-  vehicleId: z.uuid().optional(),
+  /** Price one car type (summary step), by `PublicCarOption.key`; omitted = list every available type. */
+  option: optionKey.optional(),
 });
 
 const optText = (max: number) => text(max);
@@ -112,7 +115,8 @@ export type Details = z.output<typeof detailsSchema>;
 
 export const submitSchema = z.object({
   search: searchSchema,
-  vehicleId: z.uuid({ error: "Choose a car" }),
+  /** The car type + category chosen (`PublicCarOption.key`). The car itself is assigned when staff confirm. */
+  option: optionKey,
   details: detailsSchema,
   consent: z.literal(true, { error: "Please agree to the privacy notice" }),
   /** Cloudflare Turnstile response token. */
@@ -124,22 +128,34 @@ export const submitSchema = z.object({
 export type SubmitInput = z.input<typeof submitSchema>;
 export type Submit = z.output<typeof submitSchema>;
 
-/** One car on the public page. */
-export type PublicVehicle = {
-  id: string;
-  name: string;
+/**
+ * One car type + category on the public page (e.g. Sedan · Primo), shown when
+ * at least one listed car of it is free. Specific cars and plates are never shown.
+ */
+export type PublicCarOption = {
+  /** Rate-row key (`sedan_primo`, `compact`). */
+  key: string;
+  bodyKey: string;
+  /** Body type label ("Sedan"). */
   bodyType: string;
+  /** Category label ("Primo"), or null for body types without categories. */
   category: string | null;
-  transmission: string | null;
+  /** "Sedan · Primo" / "Compact". */
+  name: string;
+  /** Up to three models of the type ("Toyota Vios"), shown as "or similar". */
+  examples: string[];
+  /** Most seats among the free cars of the type, if known. */
   seats: number | null;
+  /** Transmissions among the free cars ("AT", "MT"). */
+  transmissions: string[];
   /** Centavos: Self-Drive rental total, With Driver grand total. */
   total: number;
 };
 
 export type PublicLine = { label: string; remark: string | null; amount: number };
 
-/** Summary step: the full breakdown for one car. */
-export type PublicPriceDetail = PublicVehicle & {
+/** Summary step: the full breakdown for one car type. */
+export type PublicPriceDetail = PublicCarOption & {
   lines: PublicLine[];
   discounts: PublicLine[];
   /** Payable block rows (reservation fee, deposit, terminal fees, totals). */
@@ -150,7 +166,7 @@ export type PublicPriceDetail = PublicVehicle & {
 };
 
 export type QuoteResponse =
-  | { ok: true; vehicles: PublicVehicle[]; detail: PublicPriceDetail | null; startAt: string; endAt: string }
+  | { ok: true; options: PublicCarOption[]; detail: PublicPriceDetail | null; startAt: string; endAt: string }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 
 export type SubmitResponse =

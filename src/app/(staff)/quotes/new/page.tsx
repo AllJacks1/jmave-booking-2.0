@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { can } from "@/lib/permissions";
-import { BODY_CATEGORIES } from "@/lib/pricing/types";
+import { findBody, vehicleCatalog } from "@/lib/pricing/catalog";
 import { newQuoteForm } from "@/lib/quotes/defaults";
 import { requireQuotesPage } from "@/lib/quotes/page";
 import { listVehiclesForQuotes } from "@/lib/quotes/service";
@@ -16,16 +16,19 @@ export const metadata: Metadata = { title: "New quotation" };
 export default async function NewQuotePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireQuotesPage();
   const [settings, vehicles, card] = await Promise.all([getSettings(), listVehiclesForQuotes(), getActiveRateCard()]);
-  // From the calendar: `?vehicle=<id>&date=YYYY-MM-DD` pre-fills the car and the release date.
+  // From the calendar: `?vehicle=<id>&date=YYYY-MM-DD` pre-fills that car's type and
+  // category and the release date. The car itself is assigned when the booking is confirmed.
   const sp = await searchParams;
   const initial = newQuoteForm("formal", settings.fuel_prices_centavos);
+  const catalog = vehicleCatalog(card?.data);
   const vehicle = vehicles.find((v) => v.id === sp.vehicle);
-  if (vehicle) {
-    initial.vehicleId = vehicle.id;
-    if (vehicle.bodyType) {
-      initial.bodyType = vehicle.bodyType;
-      const cats = BODY_CATEGORIES[vehicle.bodyType];
-      if (!initial.category || !cats.includes(initial.category)) initial.category = cats.includes("primo") ? "primo" : (cats[0] ?? null);
+  if (vehicle?.bodyType) {
+    initial.bodyType = vehicle.bodyType;
+    const body = findBody(catalog, vehicle.bodyType);
+    const cats = body?.categories.map((c) => c.key) ?? [];
+    if (vehicle.category && cats.includes(vehicle.category)) initial.category = vehicle.category;
+    else if (!initial.category || !cats.includes(initial.category)) {
+      initial.category = body?.baseRow ? null : cats.includes("primo") ? "primo" : (cats[0] ?? null);
     }
   }
   if (sp.date && isDateKey(sp.date)) {
@@ -47,6 +50,8 @@ export default async function NewQuotePage({ searchParams }: { searchParams: Pro
           canOverrideBlacklist={can(user, "quotes.override_blacklist")}
           businessName={settings.business.name}
           canRedeem={can(user, "rewards.redeem")}
+          catalog={catalog}
+          addOns={{ selfDrive: card.data.selfDrive.addOns ?? [], withDriver: card.data.withDriver.addOns ?? [] }}
         />
       )}
     </>

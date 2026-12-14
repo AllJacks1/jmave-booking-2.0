@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
-import { db } from "@/db/client";
-import { holidays, rateCards, type RateCardRow } from "@/db/schema";
+import { and, asc, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
+import { db, type DbOrTx } from "@/db/client";
+import { holidays, rateCards, vehicles, type RateCardRow } from "@/db/schema";
 import { ActionError, defineAction } from "@/lib/actions";
 import { withAudit } from "@/lib/audit";
+import { rowKeyOf, vehicleCatalog, vehicleRowIssue, type CatalogSource, type VehicleCatalog } from "@/lib/pricing/catalog";
 import { diffRateCards, rateCardDataSchema, type RateCardData } from "@/lib/pricing/rate-card";
 import { createDraftSchema, holidayIdSchema, holidaySchema, rateCardIdSchema, reviseActiveSchema, updateDraftSchema } from "./schema";
 
@@ -43,6 +44,57 @@ export async function getRateCardByVersion(version: number): Promise<RateCard | 
 export async function getActiveRateCard(): Promise<RateCard | null> {
   const [row] = await db.select().from(rateCards).where(eq(rateCards.status, "active"));
   return row ? toCard(row) : null;
+}
+
+/**
+ * Vehicle rows (body types + categories) of the active card: what fleet,
+ * quotations and the public page can use. Built-in rows when no card is active.
+ */
+export async function activeCatalog(tx: DbOrTx = db): Promise<VehicleCatalog> {
+  const [row] = await tx.select({ data: rateCards.data }).from(rateCards).where(eq(rateCards.status, "active"));
+  return vehicleCatalog(row?.data as CatalogSource);
+}
+
+/** Vehicle rows of the card a quotation was priced with (the active card when there is none or it is gone). */
+export async function catalogOfCard(id: string | null, tx: DbOrTx = db): Promise<VehicleCatalog> {
+  if (!id) return activeCatalog(tx);
+  const [row] = await tx.select({ data: rateCards.data }).from(rateCards).where(eq(rateCards.id, id));
+  return row ? vehicleCatalog(row.data as CatalogSource) : activeCatalog(tx);
+}
+
+/** Vehicles per body type and per rate row (`sedan_primo`; a body type with no category counts on its own row). */
+export async function vehicleRowUsage(): Promise<{ bodies: Record<string, number>; rows: Record<string, number> }> {
+  const list = await db
+    .select({ bodyType: vehicles.bodyType, category: vehicles.category })
+    .from(vehicles)
+    .where(isNotNull(vehicles.bodyType));
+  const bodies: Record<string, number> = {};
+  const rows: Record<string, number> = {};
+  for (const v of list) {
+    bodies[v.bodyType!] = (bodies[v.bodyType!] ?? 0) + 1;
+    const k = rowKeyOf(v.bodyType!, v.category);
+    rows[k] = (rows[k] ?? 0) + 1;
+  }
+  return { bodies, rows };
+}
+
+/**
+ * A card about to become active must keep every vehicle row a vehicle uses
+ * (rows added on a card can be removed only while no vehicle uses them).
+ * Vehicles whose row the current active card already lacks are not counted.
+ */
+async function assertKeepsVehicleRows(tx: DbOrTx, next: unknown) {
+  const now = await activeCatalog(tx);
+  const after = vehicleCatalog(next as CatalogSource);
+  const list = await tx
+    .select({ name: vehicles.displayName, bodyType: vehicles.bodyType, category: vehicles.category })
+    .from(vehicles)
+    .where(isNotNull(vehicles.bodyType));
+  const lost = list.filter((v) => !vehicleRowIssue(now, v.bodyType, v.category) && vehicleRowIssue(after, v.bodyType, v.category));
+  if (lost.length) {
+    const names = lost.slice(0, 5).map((v) => v.name).join(", ") + (lost.length > 5 ? `, and ${lost.length - 5} more` : "");
+    throw new ActionError(409, `This card removes a vehicle row that vehicles still use (${names}). Change those vehicles first.`);
+  }
 }
 
 /** New draft copied from any card. */
@@ -110,6 +162,7 @@ export const reviseActiveRateCard = defineAction({
       if (!changes.length && name === cur.name && notes === cur.notes) {
         return { id: cur.id, version: cur.version, changed: 0 };
       }
+      await assertKeepsVehicleRows(tx, data);
       const [{ max }] = await tx.select({ max: sql<number>`coalesce(max(${rateCards.version}), 0)::int` }).from(rateCards);
       await tx.update(rateCards).set({ status: "archived" }).where(eq(rateCards.id, cur.id));
       const now = new Date();
@@ -164,6 +217,7 @@ export const activateRateCard = defineAction({
       if (!rateCardDataSchema.safeParse(target.data).success) {
         throw new ActionError(400, "This card has invalid values; fix them before activating.");
       }
+      await assertKeepsVehicleRows(tx, target.data);
       const [prev] = await tx.select().from(rateCards).where(eq(rateCards.status, "active")).for("update");
       if (prev) await tx.update(rateCards).set({ status: "archived" }).where(eq(rateCards.id, prev.id));
       const now = new Date();

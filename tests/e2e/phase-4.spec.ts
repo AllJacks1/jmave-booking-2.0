@@ -46,7 +46,7 @@ async function signIn(page: Page, email: string, password: string) {
 
 let reference = "";
 
-test("a client books on the public page: available car with price → details → Turnstile → reference", async ({ browser }) => {
+test("a client books on the public page: car type with price → details → Turnstile → reference", async ({ browser }) => {
   // A sedan with a rate category (only those are priced publicly).
   await sql`insert into vehicles (display_name, plate, body_type, category, fuel_type, seats, transmission, sort_order)
             values (${CAR}, 'TST 9001', 'sedan', 'primo', 'gasoline', 5, 'AT', 1) on conflict (plate) do nothing`;
@@ -63,12 +63,15 @@ test("a client books on the public page: available car with price → details �
   await page.getByLabel("Return time").selectOption("09:00");
   await page.getByRole("button", { name: "Show available cars" }).click();
 
-  const option = page.getByTestId("car-option").filter({ hasText: "Publicar Primo" });
+  // The client picks a car type (then a category when the type has more than one); never a specific car.
+  const option = page.getByTestId("type-option").filter({ hasText: "Sedan" });
   await expect(option).toBeVisible({ timeout: 15_000 });
-  await expect(option).not.toContainText("TST 9001"); // plates are never shown
+  await expect(page.getByTestId("type-list")).not.toContainText("TST 9001"); // plates are never shown
   // Sedan Primo 24h × 2 days + carwash (rate card v1, no new-client discount on the page).
-  await expect(option.getByTestId("car-price")).toHaveText("₱3,980.00");
+  await expect(option.getByTestId("type-price")).toHaveText("₱3,980.00");
   await option.click();
+  // Every free sedan is a Primo: straight to the details.
+  await expect(page.getByText("Sedan · Primo · ₱3,980.00")).toBeVisible();
 
   await page.getByLabel("Full name").fill("Petra Public");
   await page.getByLabel("Mobile number").fill("0917 777 0404");
@@ -99,9 +102,12 @@ test("a client books on the public page: available car with price → details �
   await expect(page.getByTestId("thank-you").getByText(/Mobile:/)).toBeVisible();
   await context.close();
 
-  // Nothing holds the car; the Rework lead is queued with the mapped payload.
-  const [inq] = await sql`select id, status, utm, quotation_id from inquiries where reference = ${reference}`;
+  // Nothing holds a car and none is named yet; the Rework lead is queued with the mapped payload.
+  const [inq] = await sql`select id, status, utm, quotation_id, vehicle_id from inquiries where reference = ${reference}`;
   expect(inq.status).toBe("new");
+  expect(inq.vehicle_id).toBeNull();
+  const [quote] = await sql`select vehicle_id, body_type, category from quotations where id = ${inq.quotation_id}`;
+  expect(quote).toMatchObject({ vehicle_id: null, body_type: "sedan", category: "primo" });
   expect(inq.utm).toMatchObject({ utm_source: "e2e", utm_campaign: "phase4", fbclid: "IwAR-e2e" });
   const holds = await sql`select h.id from vehicle_holds h join vehicles v on v.id = h.vehicle_id where v.plate = 'TST 9001'`;
   expect(holds).toHaveLength(0);

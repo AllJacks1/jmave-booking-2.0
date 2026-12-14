@@ -34,12 +34,11 @@ export function ImportedQuote({
           </span>
         }
       />
-      <QuoteActions id={q.id} status={q.effective} shareToken={null} text="" booking={booking} canConvert={canConvert} hasVehicle={Boolean(q.vehicleId)} imported />
+      <QuoteActions id={q.id} status={q.effective} shareToken={null} text="" booking={booking} canConvert={canConvert} imported />
       <Alert>
         <AlertTitle>Imported quotation</AlertTitle>
         <AlertDescription>
           Logged amounts from the old workbook. No PDF or revision; make a new quotation to quote again.
-          {!q.vehicleId && q.effective === "issued" ? " The car was not matched to a vehicle, so it cannot be converted." : ""}
         </AlertDescription>
       </Alert>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">

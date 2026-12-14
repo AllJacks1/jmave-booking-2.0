@@ -21,7 +21,6 @@ export function QuoteActions({
   text,
   booking,
   canConvert,
-  hasVehicle,
   imported = false,
   formal = false,
   extra,
@@ -32,7 +31,6 @@ export function QuoteActions({
   text: string;
   booking: { id: string; number: string } | null;
   canConvert: boolean;
-  hasVehicle: boolean;
   /** Imported history quotation: no PDF, share link, copy text or revise. */
   imported?: boolean;
   /** Formal quotation: also offers the formal quotation letter (Annex A). */
@@ -72,8 +70,7 @@ export function QuoteActions({
       ) : null}
       {(open || status === "accepted") && canConvert && !booking ? (
         <Button
-          disabled={busy || !hasVehicle}
-          title={hasVehicle ? undefined : "Revise the quotation and choose a specific vehicle first"}
+          disabled={busy}
           onClick={() =>
             act(
               () => convertToBookingAction({ quotationId: id }),
@@ -87,9 +84,6 @@ export function QuoteActions({
           <CalendarPlusIcon />
           Convert to booking
         </Button>
-      ) : null}
-      {(open || status === "accepted") && canConvert && !booking && !hasVehicle ? (
-        <span className="text-xs font-medium text-muted-foreground">Revise and choose a specific car to convert.</span>
       ) : null}
       {imported ? null : (
         <>

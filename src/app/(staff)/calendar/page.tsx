@@ -10,7 +10,7 @@ import { BOOKING_STATUS_LABELS } from "@/lib/bookings/constants";
 import { calendarBounds, calendarDays, parseAnchor, placeBars, shiftAnchor } from "@/lib/calendar/layout";
 import { CALENDAR_STATUS_FILTERS, calendarData, calendarFilterSchema, type CalendarFilters } from "@/lib/calendar/service";
 import { can } from "@/lib/permissions";
-import { BODY_TYPE_LABELS, BODY_TYPES } from "@/lib/pricing";
+import { activeCatalog } from "@/lib/rates/service";
 import { formatManilaDate, manilaDateKey } from "@/lib/time";
 import { CalendarGrid, type CalendarRow } from "./calendar-grid";
 
@@ -27,7 +27,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const anchor = parseAnchor(f.date, today);
   const days = calendarDays(f.view, anchor);
   const { from, to } = calendarBounds(days);
-  const data = await calendarData(from, to, f);
+  const [data, catalog] = await Promise.all([calendarData(from, to, f), activeCatalog()]);
 
   const rows: CalendarRow[] = data.vehicles.map((v) => {
     const mine = data.items.filter((i) => i.vehicleId === v.id).map((i) => ({ ...i, start: new Date(i.start), end: new Date(i.end) }));
@@ -85,9 +85,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <Label htmlFor="body">Body type</Label>
           <select id="body" name="body" defaultValue={f.body} className={selectClass}>
             <option value="all">All</option>
-            {BODY_TYPES.map((b) => (
-              <option key={b} value={b}>
-                {BODY_TYPE_LABELS[b]}
+            {catalog.bodies.map((b) => (
+              <option key={b.key} value={b.key}>
+                {b.label}
               </option>
             ))}
           </select>

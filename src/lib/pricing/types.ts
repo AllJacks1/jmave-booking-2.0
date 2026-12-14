@@ -3,14 +3,20 @@
  * Pure module: no DB, no server-only imports. Money is integer centavos.
  */
 
+/** Built-in body types. A rate card can add more (catalog.ts). */
 export const BODY_TYPES = ["compact", "sedan", "wagon", "mpv", "suv", "pickup", "van"] as const;
-export type BodyType = (typeof BODY_TYPES)[number];
+export type BuiltInBodyType = (typeof BODY_TYPES)[number];
+/** A built-in body type key, or one added on a rate card. */
+export type BodyType = string;
 
+/** Built-in categories. A rate card can add more per body type (catalog.ts). */
 export const CATEGORIES = ["budgetmile", "primo", "premium"] as const;
-export type Category = (typeof CATEGORIES)[number];
+export type BuiltInCategory = (typeof CATEGORIES)[number];
+/** A built-in category key, or one added on a rate card. */
+export type Category = string;
 
-/** Which categories each body type has. Empty = one standard rate. */
-export const BODY_CATEGORIES: Record<BodyType, readonly Category[]> = {
+/** Which built-in categories each built-in body type has. Empty = one standard rate. */
+export const BODY_CATEGORIES: Record<BuiltInBodyType, readonly BuiltInCategory[]> = {
   compact: [],
   sedan: ["budgetmile", "primo", "premium"],
   wagon: [],
@@ -20,7 +26,7 @@ export const BODY_CATEGORIES: Record<BodyType, readonly Category[]> = {
   van: [],
 };
 
-/** One rate row: a body type, plus its category when it has categories. */
+/** Built-in rate rows: a body type, plus its category when it has categories. */
 export const RATE_KEYS = [
   "sedan_budgetmile",
   "sedan_primo",
@@ -34,7 +40,9 @@ export const RATE_KEYS = [
   "pickup",
   "van",
 ] as const;
-export type RateKey = (typeof RATE_KEYS)[number];
+export type BuiltInRateKey = (typeof RATE_KEYS)[number];
+/** A rate row key: `sedan_primo`, `compact`, or one added on a rate card. */
+export type RateKey = string;
 
 export const FUEL_TYPES = ["gasoline", "premium", "diesel"] as const;
 export type FuelType = (typeof FUEL_TYPES)[number];
@@ -53,7 +61,7 @@ export function terminalFeePct(inputs: { terminalFeeBps?: number }): string {
 export const SERVICE_AREAS = ["mindanao", "davao_region", "within_davao_city"] as const;
 export type ServiceArea = (typeof SERVICE_AREAS)[number];
 
-export const BODY_TYPE_LABELS: Record<BodyType, string> = {
+export const BODY_TYPE_LABELS: Record<BuiltInBodyType, string> = {
   compact: "Compact",
   sedan: "Sedan",
   wagon: "Wagon",
@@ -63,13 +71,13 @@ export const BODY_TYPE_LABELS: Record<BodyType, string> = {
   van: "Van",
 };
 
-export const CATEGORY_LABELS: Record<Category, string> = {
+export const CATEGORY_LABELS: Record<BuiltInCategory, string> = {
   budgetmile: "Budgetmile",
   primo: "Primo",
   premium: "Premium",
 };
 
-export const RATE_KEY_LABELS: Record<RateKey, string> = {
+export const RATE_KEY_LABELS: Record<BuiltInRateKey, string> = {
   sedan_budgetmile: "Sedan Budgetmile",
   sedan_primo: "Sedan Primo",
   sedan_premium: "Sedan Premium",
@@ -89,20 +97,8 @@ export const SERVICE_AREA_LABELS: Record<ServiceArea, string> = {
   within_davao_city: "Within Davao City",
 };
 
-/** Resolve the rate row for a body type + category. Throws on a bad combo. */
-export function rateKeyFor(bodyType: BodyType, category?: Category | null): RateKey {
-  const cats = BODY_CATEGORIES[bodyType];
-  if (cats.length === 0) return bodyType as RateKey;
-  if (!category || !cats.includes(category)) {
-    throw new PricingInputError(
-      `${BODY_TYPE_LABELS[bodyType]} needs a category (${cats.map((c) => CATEGORY_LABELS[c]).join(", ")}).`,
-    );
-  }
-  return `${bodyType}_${category}` as RateKey;
-}
-
-/** Default fuel by body type when no specific vehicle is chosen (§1). */
-export function defaultFuelType(bodyType: BodyType): FuelType {
+/** Default fuel of a built-in body type when no specific vehicle is chosen (§1). Any row: catalog.ts `defaultFuelFor`. */
+export function defaultFuelType(bodyType: BuiltInBodyType): FuelType {
   return bodyType === "suv" || bodyType === "pickup" || bodyType === "van" ? "diesel" : "gasoline";
 }
 

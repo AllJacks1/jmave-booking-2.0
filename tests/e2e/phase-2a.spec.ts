@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
 
 /**
  * Runs after phase-1b/1c specs (same database): the fixture workbook is
@@ -7,10 +8,21 @@ import { expect, test, type Page } from "@playwright/test";
  */
 const SALES = { email: "sam.sales@example.test", password: "sales-password-456" };
 const OPS = { email: "otto.ops@example.test", password: "ops-password-321" };
-const CAR = "Testcar Red AT TST 1001 · TST 1001";
+/** The car as the confirm dialog lists it. */
+const CAR = "Testcar Red AT TST 1001";
 const DAY = "2026-12-14"; // a Monday: the week view starts here
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
+
+// Quotations carry a type + category (Sedan Primo by default); the car is assigned at confirm.
+// The imported Testcar has no rate category yet: give it one so it counts as a Sedan Primo.
+const sql = postgres(process.env.E2E_DATABASE_URL ?? "", { max: 1, onnotice: () => {} });
+test.beforeAll(async () => {
+  await sql`update vehicles set category = 'primo' where plate = 'TST 1001'`;
+});
+test.afterAll(async () => {
+  await sql.end({ timeout: 5 });
+});
 
 type Cookies = Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>>;
 const sessions = new Map<string, Cookies>();
@@ -36,15 +48,18 @@ async function signIn(page: Page, email: string, password: string) {
   sessions.set(email, await page.context().cookies());
 }
 
-async function choose(page: Page, label: string, option: string) {
-  await page.getByLabel(label, { exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
+/** Quotations carry a car type + category; picking them also waits for the form to hydrate. */
+async function pickType(page: Page) {
+  await page.getByLabel("Body type", { exact: true }).click();
+  await page.getByRole("option", { name: "Sedan", exact: true }).click();
+  await page.getByLabel("Category", { exact: true }).click();
+  await page.getByRole("option", { name: "Primo", exact: true }).click();
 }
 
 /** Formal quotation for the Testcar on DAY 09:00 → next day 09:00, issued. Returns its number. */
 async function issueQuote(page: Page, client: { name: string; phone: string }, expectNote: RegExp) {
   await page.goto("/quotes/new");
-  await choose(page, "Vehicle", CAR);
+  await pickType(page);
   await page.getByLabel("Release date").fill(DAY);
   await page.getByLabel("Release time").fill("09:00");
   await page.getByLabel("Return date").fill("2026-12-15");
@@ -55,7 +70,7 @@ async function issueQuote(page: Page, client: { name: string; phone: string }, e
   await dialog.getByLabel("Phone").fill(client.phone);
   await dialog.getByRole("button", { name: "Add client" }).click();
   await expect(page.getByRole("combobox", { name: "Client", exact: true })).toContainText(client.name);
-  await expect(page.getByTestId("availability-note")).toHaveText(expectNote, { timeout: 15_000 });
+  await expect(page.getByTestId("type-availability-note")).toHaveText(expectNote, { timeout: 15_000 });
   await expect(page.getByText(/^Draft saved/)).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Issue quotation" }).click();
   const heading = page.getByRole("heading", { name: /^QTN-2026-\d+$/ });
@@ -80,12 +95,15 @@ let firstBookingUrl = "";
 
 test("issue → convert → RF payment → confirm → calendar shows the bar", async ({ page }, info) => {
   await signIn(page, SALES.email, SALES.password);
-  firstNumber = await issueQuote(page, { name: "Rita Renter", phone: "0917 555 0201" }, /^Available/);
+  firstNumber = await issueQuote(page, { name: "Rita Renter", phone: "0917 555 0201" }, /^[1-9]\d* of \d+ free/);
   await convertAndPayRf(page);
   firstBookingUrl = page.url();
   await expect(page.getByRole("heading", { name: firstNumber })).toBeVisible();
 
   await page.getByRole("button", { name: "Confirm booking" }).click();
+  // The only free Sedan Primo is picked for the booking.
+  await expect(page.getByTestId("confirm-car")).toHaveValue(/[0-9a-f-]{36}/);
+  await expect(page.getByTestId("confirm-car").locator("option:checked")).toHaveText(CAR);
   await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByTestId("booking-status")).toHaveText("Confirmed");
   await expect(page.getByText(/^Holding: /)).toBeVisible();
@@ -103,14 +121,16 @@ test("issue → convert → RF payment → confirm → calendar shows the bar", 
   await page.screenshot({ path: info.outputPath("calendar-drawer.png") });
 });
 
-test("second booking for the same car and time: confirm is refused with the conflicting number", async ({ page }, info) => {
+test("second booking for the same type and time: no car is free to confirm it", async ({ page }, info) => {
   await signIn(page, SALES.email, SALES.password);
-  const second = await issueQuote(page, { name: "Bert Second", phone: "0917 555 0202" }, new RegExp(`^Booked by ${firstNumber}`));
+  const second = await issueQuote(page, { name: "Bert Second", phone: "0917 555 0202" }, /^0 of \d+ free/);
   await convertAndPayRf(page);
-  await expect(page.getByTestId("availability")).toContainText(`Booked by ${firstNumber}`);
+  await expect(page.getByTestId("type-availability-note")).toHaveText(/^0 of \d+ free/);
   await page.getByRole("button", { name: "Confirm booking" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(page.getByText(`This vehicle is already booked for that time by ${firstNumber}.`)).toBeVisible();
+  const confirm = page.getByRole("dialog");
+  await expect(confirm.getByText("No Sedan Primo is free for this schedule.")).toBeVisible();
+  await expect(confirm.getByTestId("confirm-car").locator("option", { hasText: CAR })).toBeDisabled();
+  await expect(confirm.getByRole("button", { name: "Confirm", exact: true })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("booking-status")).toHaveText("Pending reservation");
 

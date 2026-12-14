@@ -99,7 +99,7 @@ export default async function InquiryPage({ params }: { params: Promise<{ id: st
             <Rows
               rows={[
                 ["Service", SERVICE_LABELS[inq.service]],
-                ["Car", inq.vehicle ? `${inq.vehicle.displayName}${inq.vehicle.plate ? ` · ${inq.vehicle.plate}` : ""}` : "—"],
+                ["Car", inq.vehicle ? `${inq.vehicle.displayName}${inq.vehicle.plate ? ` · ${inq.vehicle.plate}` : ""}` : (inq.typeLabel ?? "—")],
                 [wd ? "Start" : "Pick-up", formatManilaDateTime(inq.startAt)],
                 [wd ? "End (last day)" : "Return", formatManilaDateTime(inq.endAt)],
                 ["Destination", s?.destination],

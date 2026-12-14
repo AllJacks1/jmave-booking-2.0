@@ -10,15 +10,16 @@
  *   holds a car.
  */
 import "server-only";
-import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db, type DbOrTx } from "@/db/client";
-import { clients, inquiries, quotations, rateCards, vehicles } from "@/db/schema";
+import { clients, inquiries, quotations, rateCards } from "@/db/schema";
 import { fieldErrorsFromZod } from "@/lib/actions";
 import { withAudit } from "@/lib/audit";
-import { heldUntil, turnaroundBufferMinutes } from "@/lib/holds";
+import { turnaroundBufferMinutes } from "@/lib/holds";
+import { carsWithFreedom, effectiveCategory } from "@/lib/bookings/type-availability";
 import { nextNumber } from "@/lib/numbering";
 import { normalisePhPhone } from "@/lib/phone";
-import { BODY_TYPE_LABELS, CATEGORY_LABELS, PricingInputError, rateCardDataSchema, withDriverWindow, type RateCardData } from "@/lib/pricing";
+import { bodyOrder, bodyTypeLabel, categoryLabel, findBody, PricingInputError, rowKeyOf, rateCardDataSchema, vehicleCatalog, withDriverWindow, type FuelType, type RateCardData, type VehicleCatalog } from "@/lib/pricing";
 import { priceQuote, type PricedQuote } from "@/lib/quotes/engine";
 import type { QuoteForm } from "@/lib/quotes/schema";
 import { holidayDates } from "@/lib/rates/service";
@@ -30,7 +31,7 @@ import { terminalFeeBpsOf } from "@/lib/settings/schema";
 import { manilaToUtc, manilaYear } from "@/lib/time";
 import { log } from "@/lib/log";
 import { clientIp, rateKey, takeRateLimit, verifyTurnstile } from "./guard";
-import { publicBreakdown, publicCategory, publicQuoteForm, publicTotal, publicVehicleName, type PublicVehicleRow } from "./quote-form";
+import { publicBreakdown, publicCategory, publicQuoteForm, publicTotal, type PublicVehicleRow } from "./quote-form";
 import {
   MAX_AHEAD_DAYS,
   MIN_LEAD_MINUTES,
@@ -38,7 +39,7 @@ import {
   submitSchema,
   type Details,
   type PublicPriceDetail,
-  type PublicVehicle,
+  type PublicCarOption,
   type QuoteResponse,
   type Search,
   type Submit,
@@ -92,62 +93,73 @@ async function pricingContext(executor: DbOrTx): Promise<Ctx | null> {
   return { card: { id: row.id, data: parsed.data }, holidays, fuelPrices: settings.fuel_prices_centavos, buffer, terminalFeeBps: terminalFeeBpsOf(settings) };
 }
 
-const vehicleColumns = {
-  id: vehicles.id,
-  displayName: vehicles.displayName,
-  plate: vehicles.plate,
-  make: vehicles.make,
-  model: vehicles.model,
-  color: vehicles.color,
-  transmission: vehicles.transmission,
-  seats: vehicles.seats,
-  bodyType: vehicles.bodyType,
-  fuelType: vehicles.fuelType,
-  category: vehicles.category,
+/** One car type + category with free, publicly listed cars of it. */
+export type TypeGroup = {
+  key: string;
+  bodyType: string;
+  category: string | null;
+  cars: PublicVehicleRow[];
 };
 
 /**
- * Active, publicly listed cars with no active hold overlapping
- * [start, end + buffer) — the same window a confirmed booking would hold.
+ * Car types + categories with at least one active, publicly listed car that
+ * has no active hold overlapping [start, end + buffer) — the window a
+ * confirmed booking would hold. Cars the card cannot price are left out.
+ * In the card's body-type order. `onlyKey` keeps one type.
  */
-export async function availableVehicles(
+export async function availableTypes(
   executor: DbOrTx,
   window: { startAt: Date; endAt: Date },
   bufferMinutes: number,
-  onlyId?: string,
-): Promise<PublicVehicleRow[]> {
-  const end = heldUntil(window.endAt, bufferMinutes);
-  const range = sql`tstzrange(${window.startAt.toISOString()}::timestamptz, ${end.toISOString()}::timestamptz, '[)')`;
-  const rows = await executor
-    .select(vehicleColumns)
-    .from(vehicles)
-    .where(
-      and(
-        eq(vehicles.active, true),
-        eq(vehicles.listedPublicly, true),
-        isNotNull(vehicles.bodyType),
-        onlyId ? eq(vehicles.id, onlyId) : undefined,
-        sql`not exists (select 1 from vehicle_holds h where h.vehicle_id = ${vehicles.id} and h.active and h.period && ${range})`,
-      ),
-    )
-    .orderBy(asc(vehicles.bodyType), asc(vehicles.sortOrder), asc(vehicles.displayName));
-  return rows.filter((v) => publicCategory(v).ok);
+  catalog: VehicleCatalog,
+  onlyKey?: string,
+): Promise<TypeGroup[]> {
+  const cars = await carsWithFreedom(executor, window, { bufferMinutes, publicOnly: true });
+  const groups = new Map<string, TypeGroup>();
+  for (const c of cars) {
+    if (!c.free || !c.bodyType) continue;
+    const category = effectiveCategory(c, catalog);
+    if (category === undefined) continue;
+    const key = rowKeyOf(c.bodyType, category);
+    if (onlyKey && key !== onlyKey) continue;
+    const g = groups.get(key) ?? { key, bodyType: c.bodyType, category, cars: [] };
+    g.cars.push(c);
+    groups.set(key, g);
+  }
+  const catOrder = (g: TypeGroup) => {
+    const body = findBody(catalog, g.bodyType);
+    const i = g.category ? (body?.categories.findIndex((c) => c.key === g.category) ?? 0) : -1;
+    return i;
+  };
+  return [...groups.values()].sort((a, b) => bodyOrder(catalog, a.bodyType) - bodyOrder(catalog, b.bodyType) || catOrder(a) - catOrder(b));
 }
 
-function priceFor(search: Search, v: PublicVehicleRow, ctx: Ctx): PricedQuote {
-  const form = publicQuoteForm(search, v, ctx.fuelPrices, "public_price");
-  return priceQuote(form, { card: ctx.card.data, holidays: ctx.holidays, client: null, vehicle: { bodyType: v.bodyType, fuelType: v.fuelType }, terminalFeeBps: ctx.terminalFeeBps });
+/** Fuel type shared by every car of the group, else null (the card's default for the body type). */
+function groupFuel(g: TypeGroup): FuelType | null {
+  const fuels = new Set(g.cars.map((c) => c.fuelType));
+  return fuels.size === 1 ? [...fuels][0] : null;
 }
 
-function toPublicVehicle(v: PublicVehicleRow, priced: PricedQuote): PublicVehicle {
-  const { category } = publicCategory(v);
+function priceFor(search: Search, g: TypeGroup, ctx: Ctx): PricedQuote {
+  const form = publicQuoteForm(search, g, ctx.fuelPrices, "public_price", { catalog: vehicleCatalog(ctx.card.data) });
+  return priceQuote(form, { card: ctx.card.data, holidays: ctx.holidays, client: null, vehicle: { bodyType: g.bodyType, fuelType: groupFuel(g) }, terminalFeeBps: ctx.terminalFeeBps });
+}
+
+function toPublicOption(g: TypeGroup, priced: PricedQuote, catalog: VehicleCatalog): PublicCarOption {
+  const bodyType = bodyTypeLabel(catalog, g.bodyType);
+  const category = g.category ? categoryLabel(catalog, g.bodyType, g.category) : null;
+  const examples = [...new Set(g.cars.map((c) => [c.make, c.model].map((s) => s?.trim()).filter(Boolean).join(" ")).filter(Boolean))].slice(0, 3);
+  const seats = g.cars.reduce<number | null>((m, c) => (c.seats && (m === null || c.seats > m) ? c.seats : m), null);
+  const transmissions = [...new Set(g.cars.map((c) => c.transmission?.trim()).filter((t): t is string => Boolean(t)))];
   return {
-    id: v.id,
-    name: publicVehicleName(v),
-    bodyType: BODY_TYPE_LABELS[v.bodyType!],
-    category: category ? CATEGORY_LABELS[category] : null,
-    transmission: v.transmission?.trim() || null,
-    seats: v.seats,
+    key: g.key,
+    bodyKey: g.bodyType,
+    bodyType,
+    category,
+    name: category ? `${bodyType} · ${category}` : bodyType,
+    examples,
+    seats,
+    transmissions,
     total: publicTotal(priced.result),
   };
 }
@@ -158,6 +170,8 @@ function priceProblem(e: unknown): string | null {
   return null;
 }
 
+const GONE = "Sorry, that car type is no longer available for these dates. Please choose another.";
+
 // ---------------------------------------------------------------------------
 // Availability + prices
 // ---------------------------------------------------------------------------
@@ -165,36 +179,35 @@ function priceProblem(e: unknown): string | null {
 export async function publicQuote(raw: unknown, now = new Date()): Promise<HttpResult<QuoteResponse>> {
   const parsed = quoteRequestSchema.safeParse(raw);
   if (!parsed.success) return { status: 400, body: fail("Please check the highlighted fields.", prefix(fieldErrorsFromZod(parsed.error), "search.")) };
-  const { search, vehicleId } = parsed.data;
+  const { search, option } = parsed.data;
   const problem = windowProblem(search, now);
   if (problem) return { status: 400, body: fail(Object.values(problem)[0][0], problem) };
   const ctx = await pricingContext(db);
   if (!ctx) return { status: 503, body: fail("Online prices are not available right now. Please call or message us.") };
 
   const window = requestWindow(search);
-  const cars = await availableVehicles(db, window, ctx.buffer, vehicleId);
-  const out: PublicVehicle[] = [];
+  const catalog = vehicleCatalog(ctx.card.data);
+  const groups = await availableTypes(db, window, ctx.buffer, catalog, option);
+  const out: PublicCarOption[] = [];
   let detail: PublicPriceDetail | null = null;
-  for (const v of cars) {
+  for (const g of groups) {
     let priced: PricedQuote;
     try {
-      priced = priceFor(search, v, ctx);
+      priced = priceFor(search, g, ctx);
     } catch (e) {
       const msg = priceProblem(e);
       if (msg === null) throw e;
-      // The request itself does not price (e.g. a With Driver day over 24 h): same for every car.
+      // The request itself does not price (e.g. a With Driver day over 24 h): same for every type.
       return { status: 400, body: fail(msg, { _form: [msg] }) };
     }
-    const pv = toPublicVehicle(v, priced);
-    out.push(pv);
-    if (vehicleId) {
-      detail = { ...pv, ...publicBreakdown(priced.result), warnings: [], startAt: priced.startAt.toISOString(), endAt: priced.endAt.toISOString() };
+    const po = toPublicOption(g, priced, catalog);
+    out.push(po);
+    if (option) {
+      detail = { ...po, ...publicBreakdown(priced.result), warnings: [], startAt: priced.startAt.toISOString(), endAt: priced.endAt.toISOString() };
     }
   }
-  if (vehicleId && !detail) {
-    return { status: 409, body: fail("Sorry, that car is no longer available for these dates. Please choose another.") };
-  }
-  return { status: 200, body: { ok: true, vehicles: out, detail, startAt: window.startAt.toISOString(), endAt: window.endAt.toISOString() } };
+  if (option && !detail) return { status: 409, body: fail(GONE) };
+  return { status: 200, body: { ok: true, options: out, detail, startAt: window.startAt.toISOString(), endAt: window.endAt.toISOString() } };
 }
 
 function prefix(errors: Record<string, string[]>, p: string): Record<string, string[]> {
@@ -244,16 +257,16 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
   if (!ctx) return { status: 503, body: fail("Online booking is not available right now. Please call or message us.") };
 
   return db.transaction(async (tx) => {
-    // Serialise requests for one car; re-check it is still free.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`public-request:${input.vehicleId}`}))`);
+    // Serialise requests for one car type; re-check a car of it is still free.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`public-request:${input.option}`}))`);
     const window = requestWindow(input.search);
-    const [vehicle] = await availableVehicles(tx, window, ctx.buffer, input.vehicleId);
-    if (!vehicle) {
-      return { status: 409, body: fail("Sorry, that car is no longer available for these dates. Please choose another.", { vehicleId: ["No longer available"] }) };
+    const [group] = await availableTypes(tx, window, ctx.buffer, vehicleCatalog(ctx.card.data), input.option);
+    if (!group) {
+      return { status: 409, body: fail(GONE, { option: ["No longer available"] }) };
     }
     let shown: PricedQuote;
     try {
-      shown = priceFor(input.search, vehicle, ctx);
+      shown = priceFor(input.search, group, ctx);
     } catch (e) {
       const msg = priceProblem(e);
       if (msg === null) throw e;
@@ -265,14 +278,14 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
     const reference = await nextInquiryReference(tx, now);
 
     // Draft formal quotation, priced with the client's real history (new-client discount applies).
-    const form = publicQuoteForm(input.search, vehicle, ctx.fuelPrices, "draft", { clientId: client.id, details: input.details, reference });
+    const form = publicQuoteForm(input.search, group, ctx.fuelPrices, "draft", { clientId: client.id, details: input.details, reference, catalog: vehicleCatalog(ctx.card.data) });
     let draft: PricedQuote | null = null;
     try {
       draft = priceQuote(form, {
         card: ctx.card.data,
         holidays: ctx.holidays,
         client: { firstRentalAt: client.firstRentalAt, clientType: client.clientType },
-        vehicle: { bodyType: vehicle.bodyType, fuelType: vehicle.fuelType },
+        vehicle: { bodyType: group.bodyType, fuelType: groupFuel(group) },
         terminalFeeBps: ctx.terminalFeeBps,
       });
     } catch (e) {
@@ -286,8 +299,9 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
         service: form.service,
         clientId: client.id,
         clientName: client.fullName,
-        vehicleId: vehicle.id,
-        bodyType: draft?.bodyType ?? vehicle.bodyType,
+        // No car yet: staff assign one when they confirm the booking.
+        vehicleId: null,
+        bodyType: draft?.bodyType ?? group.bodyType,
         category: draft?.category ?? form.category,
         startAt: draft?.startAt ?? window.startAt,
         endAt: draft?.endAt ?? window.endAt,
@@ -295,7 +309,7 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
         result: draft?.result ?? null,
         rateCardId: draft ? ctx.card.id : null,
         totalCentavos: draft?.total ?? null,
-        snapshot: { clientName: client.fullName, clientFbName: client.fbName, vehicleName: vehicle.displayName, consultantName: null },
+        snapshot: { clientName: client.fullName, clientFbName: client.fbName, vehicleName: null, consultantName: null },
         notes: form.notes || null,
       })
       .returning({ id: quotations.id });
@@ -305,7 +319,7 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
       .values({
         reference,
         service: input.search.service,
-        vehicleId: vehicle.id,
+        vehicleId: null,
         startAt: window.startAt,
         endAt: window.endAt,
         payload: { search: input.search, details: input.details, consent: true, consentAt: now.toISOString() },
@@ -318,7 +332,7 @@ export async function submitInquiry(raw: unknown, rc: RequestContext): Promise<H
       })
       .returning({ id: inquiries.id });
 
-    await enqueueReworkLead(tx, inquiryFacts(input, window, vehicle, { ip, userAgent, link: staffUrl(`/inquiries/${inq.id}`) }), {
+    await enqueueReworkLead(tx, inquiryFacts(input, window, group, { ip, userAgent, link: staffUrl(`/inquiries/${inq.id}`) }, vehicleCatalog(ctx.card.data)), {
       source: "inquiry",
       reference,
       entity: "inquiry",
@@ -393,6 +407,7 @@ export function inquiryFacts(
   window: { startAt: Date; endAt: Date },
   vehicle: Pick<PublicVehicleRow, "bodyType" | "category">,
   extra: { ip: string | null; userAgent: string | null; link: string | null },
+  catalog?: VehicleCatalog,
 ): LeadFacts {
   const { search: s, details: d } = input;
   const wd = s.service === "with_driver";
@@ -411,7 +426,7 @@ export function inquiryFacts(
     startAt: window.startAt,
     endAt: window.endAt,
     bodyType: vehicle.bodyType,
-    category: publicCategory(vehicle).category,
+    category: publicCategory(vehicle, catalog).category,
     destination: s.destination || null,
     itinerary: wd ? d.itinerary : null,
     deliveryAddress: wd ? null : d.deliveryAddress,

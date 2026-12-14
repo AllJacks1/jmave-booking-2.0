@@ -13,6 +13,8 @@ import { fmtDateTime, quoteText } from "@/lib/quotes/document";
 import { quotationDeliveries } from "@/lib/quotes/email";
 import { requireQuotesPage } from "@/lib/quotes/page";
 import { getQuotation, listVehiclesForQuotes, toDoc } from "@/lib/quotes/service";
+import { vehicleCatalog } from "@/lib/pricing/catalog";
+import { catalogOfCard, getActiveRateCard } from "@/lib/rates/service";
 import { getSettings } from "@/lib/settings/service";
 import { QuoteEditor } from "../quote-editor";
 import { ImportedQuote } from "./imported-quote";
@@ -49,7 +51,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   }
 
   if ((q.kind === "quick" || q.status === "draft") && q.form) {
-    const vehicles = await listVehiclesForQuotes();
+    const [vehicles, active] = await Promise.all([listVehiclesForQuotes(), getActiveRateCard()]);
     return (
       <>
         <PageHeader
@@ -62,6 +64,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           id={q.id}
           initial={q.form}
           vehicles={vehicles}
+          catalog={vehicleCatalog(active?.data)}
+          addOns={{ selfDrive: active?.data.selfDrive.addOns ?? [], withDriver: active?.data.withDriver.addOns ?? [] }}
           initialClient={
             q.client
               ? {
@@ -84,7 +88,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     );
   }
 
-  const doc = toDoc(q, settings.business);
+  const doc = toDoc(q, settings.business, await catalogOfCard(q.rateCardId));
   if (!doc) notFound();
   const [booking, deliveries] = await Promise.all([bookingForQuotation(q.id), q.kind === "formal" ? quotationDeliveries(q.id) : Promise.resolve([])]);
   const emailable = q.kind === "formal" && (q.effective === "issued" || q.effective === "accepted");
@@ -108,7 +112,6 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
         text={quoteText(doc)}
         booking={booking}
         canConvert={q.kind === "formal" && can(user, "bookings.manage")}
-        hasVehicle={Boolean(q.vehicleId)}
         formal={q.kind === "formal"}
         extra={emailable ? <SendEmailButton id={q.id} defaultTo={q.client?.email ?? ""} /> : null}
       />

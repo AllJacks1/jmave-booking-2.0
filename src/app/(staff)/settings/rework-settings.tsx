@@ -10,7 +10,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import type { VehicleCatalog } from "@/lib/pricing/catalog";
 import {
+  carTypeKeys,
   optionKeyLabel,
   REWORK_DATE_UNITS,
   REWORK_OPTION_FIELD_KEYS,
@@ -24,12 +26,14 @@ type Props = {
   initial: { sendStaffIntakes: boolean; optionMap: ReworkOptionMap; dateUnit: ReworkDateUnit };
   status: { urlSet: boolean; tokenSet: boolean; ready: boolean };
   readOnly: boolean;
+  /** Vehicle rows of the active rate card (car-type options). */
+  catalog: VehicleCatalog;
 };
 
 const yes = (v: boolean) => (v ? <Badge variant="secondary">yes</Badge> : <Badge variant="destructive">no</Badge>);
 
 /** Rework lead settings (rework.md §1, §2, §4). The URL and token are never shown. */
-export function ReworkSettings({ initial, status, readOnly }: Props) {
+export function ReworkSettings({ initial, status, readOnly, catalog }: Props) {
   const router = useRouter();
   const [sendStaff, setSendStaff] = useState(initial.sendStaffIntakes);
   const [unit, setUnit] = useState<ReworkDateUnit>(initial.dateUnit);
@@ -112,10 +116,10 @@ export function ReworkSettings({ initial, status, readOnly }: Props) {
                 <p className="text-sm font-medium">
                   {REWORK_OPTION_FIELDS[f].label} <code className="text-xs text-muted-foreground">{REWORK_OPTION_FIELDS[f].reworkField}</code>
                 </p>
-                {REWORK_OPTION_FIELDS[f].keys.map((k) => (
+                {(f === "car_type" ? carTypeKeys(catalog) : REWORK_OPTION_FIELDS[f].keys).map((k) => (
                   <div key={k} className="grid grid-cols-[minmax(8rem,1fr)_1.4fr] items-center gap-2">
                     <Label htmlFor={`opt-${f}-${k}`} className="text-xs font-normal text-muted-foreground">
-                      {optionKeyLabel(f, k)}
+                      {optionKeyLabel(f, k, catalog)}
                     </Label>
                     <Input
                       id={`opt-${f}-${k}`}

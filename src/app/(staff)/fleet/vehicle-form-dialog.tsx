@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { FUEL_TYPE_LABELS, OWNERSHIP_LABELS, OWNERSHIPS, vehicleSchema, type VehicleInput } from "@/lib/fleet/schema";
-import { BODY_CATEGORIES, BODY_TYPE_LABELS, BODY_TYPES, CATEGORY_LABELS, FUEL_TYPES } from "@/lib/pricing/types";
+import { findBody, type VehicleCatalog } from "@/lib/pricing/catalog";
+import { FUEL_TYPES } from "@/lib/pricing/types";
 import { createVehicleAction, updateVehicleAction } from "./actions";
 import type { VehicleItem } from "./fleet-table";
 
@@ -19,6 +20,8 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   vehicle?: VehicleItem;
   nextSortOrder?: number;
+  /** Vehicle rows of the active rate card (body type and category options). */
+  catalog: VehicleCatalog;
 };
 
 function defaults(vehicle: VehicleItem | undefined, nextSortOrder: number): VehicleInput {
@@ -64,7 +67,7 @@ function defaults(vehicle: VehicleItem | undefined, nextSortOrder: number): Vehi
   };
 }
 
-export function VehicleFormDialog({ open, onOpenChange, vehicle, nextSortOrder = 0 }: Props) {
+export function VehicleFormDialog({ open, onOpenChange, vehicle, nextSortOrder = 0, catalog }: Props) {
   const [error, setError] = useState<string | null>(null);
   const form = useForm<VehicleInput>({
     resolver: zodResolver(vehicleSchema) as unknown as Resolver<VehicleInput>,
@@ -72,7 +75,8 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, nextSortOrder =
   });
   const ownership = useWatch({ control: form.control, name: "ownership" });
   const bodyType = useWatch({ control: form.control, name: "bodyType" });
-  const categories = bodyType ? BODY_CATEGORIES[bodyType] : [];
+  const body = bodyType ? findBody(catalog, bodyType) : undefined;
+  const categories = body?.categories ?? [];
 
   async function onSubmit(values: VehicleInput) {
     setError(null);
@@ -111,16 +115,16 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, nextSortOrder =
               name="bodyType"
               label="Body type"
               noneLabel="Not set"
-              options={BODY_TYPES.map((b) => ({ value: b, label: BODY_TYPE_LABELS[b] }))}
+              options={catalog.bodies.map((b) => ({ value: b.key, label: b.label }))}
             />
             {categories.length ? (
               <SelectField
                 control={form.control}
                 name="category"
                 label="Rate category"
-                noneLabel="Not set"
-                description="Needed to show this car with a price on the booking page."
-                options={categories.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))}
+                noneLabel={body?.baseRow ? "Standard (no category)" : "Not set"}
+                description={body?.baseRow ? "Standard uses the body type's own rate." : "Needed to show this car with a price on the booking page."}
+                options={categories.map((c) => ({ value: c.key, label: c.label }))}
               />
             ) : null}
             <NumberField control={form.control} name="seats" label="Seats" />

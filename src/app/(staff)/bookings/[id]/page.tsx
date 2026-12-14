@@ -14,7 +14,6 @@ import { listDrivers } from "@/lib/drivers/service";
 import { can } from "@/lib/permissions";
 import { SERVICE_LABELS } from "@/lib/pricing/types";
 import { fmtDateTime, fmtPhone } from "@/lib/quotes/document";
-import { listVehiclesForQuotes } from "@/lib/quotes/service";
 import { manilaDateKey, manilaTime } from "@/lib/time";
 import { BookingActions } from "./booking-actions";
 import { ChargesCard, PaymentsCard } from "./ledger-cards";
@@ -39,8 +38,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   if (!v) notFound();
   const b = v.booking;
   const canVra = can(user, "bookings.vra");
-  const [vehicles, staff, driverList, movements, points, vraEmails] = await Promise.all([
-    listVehiclesForQuotes(),
+  const [staff, driverList, movements, points, vraEmails] = await Promise.all([
     staffOptions(),
     b.service === "with_driver" ? listDrivers({ activeOnly: true }) : Promise.resolve([]),
     bookingMovements(b.id),
@@ -69,6 +67,10 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
         hasReservationFee={v.ledger.reservationFeePaid > 0}
         canConfirmWithoutRf={can(user, "bookings.confirm_without_rf")}
         availability={v.availability}
+        vehicleId={b.vehicleId}
+        typeLabel={v.typeLabel}
+        carChoices={v.carChoices}
+        canAssignOtherType={can(user, "bookings.assign_other_type")}
       />
       <div className="flex flex-wrap gap-2">
         {b.status === "confirmed" && can(user, "movement.check_in") ? (
@@ -130,7 +132,12 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           <ScheduleForm
             id={b.id}
             editable={scheduleEditable(b.status)}
-            vehicles={vehicles.map((x) => ({ id: x.id, label: x.displayName }))}
+            carChoices={v.carChoices}
+            canAssignOtherType={can(user, "bookings.assign_other_type")}
+            typeLabel={v.typeLabel}
+            typeAvailability={v.typeAvailability}
+            mismatchReason={b.vehicleMismatchReason}
+            pending={b.status === "pending_reservation"}
             initial={{
               vehicleId: b.vehicleId ?? "",
               startDate: manilaDateKey(b.startAt),

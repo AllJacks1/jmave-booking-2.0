@@ -1,9 +1,11 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
-import { db } from "@/db/client";
+import { asc, eq, sql } from "drizzle-orm";
+import { db, type DbOrTx } from "@/db/client";
 import { vehicles, type VehicleRow } from "@/db/schema";
 import { ActionError, defineAction } from "@/lib/actions";
 import { withAudit } from "@/lib/audit";
+import { vehicleRowIssue } from "@/lib/pricing/catalog";
+import { activeCatalog } from "@/lib/rates/service";
 import { deleteVehicleSchema, updateVehicleSchema, vehicleSchema } from "./schema";
 
 export async function listVehicles(): Promise<VehicleRow[]> {
@@ -28,12 +30,23 @@ function isForeignKeyViolation(err: unknown): boolean {
   return code === "23503" || code === "23001";
 }
 
+/**
+ * The body type and category must be rows of the active rate card. The shared
+ * lock waits for a rate-card change in progress (it takes the same lock exclusively).
+ */
+async function checkVehicleRow(tx: DbOrTx, v: { bodyType: string | null; category: string | null }, prefix = "") {
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtext('rate_cards'))`);
+  const issue = vehicleRowIssue(await activeCatalog(tx), v.bodyType, v.category);
+  if (issue) throw new ActionError(400, issue.message, { [prefix + issue.field]: [issue.message] });
+}
+
 export const createVehicle = defineAction({
   permission: "fleet.edit",
   input: vehicleSchema,
   handler: async (actor, input) => {
     try {
       return await db.transaction(async (tx) => {
+        await checkVehicleRow(tx, input);
         const [row] = await tx.insert(vehicles).values(input).returning();
         await withAudit(actor, "vehicle.create", "vehicle", row.id, null, input, tx);
         return { id: row.id };
@@ -53,6 +66,7 @@ export const updateVehicle = defineAction({
       return await db.transaction(async (tx) => {
         const [before] = await tx.select().from(vehicles).where(eq(vehicles.id, id)).for("update");
         if (!before) throw new ActionError(404, "Vehicle not found.");
+        await checkVehicleRow(tx, vehicle, "vehicle.");
         const [after] = await tx.update(vehicles).set(vehicle).where(eq(vehicles.id, id)).returning();
         await withAudit(actor, "vehicle.update", "vehicle", id, before, after, tx);
         return { id };
