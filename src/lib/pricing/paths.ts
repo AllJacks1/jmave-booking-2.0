@@ -124,6 +124,8 @@ const WORDS: Record<string, string> = {
   allIn: "ALL IN PACKAGE",
   promos: "Promos",
   aprilTiered: "April tiered",
+  addOns: "Add-on fee",
+  amount: "Amount",
   ...RATE_KEY_LABELS,
   ...BODY_TYPE_LABELS,
   ...SERVICE_AREA_LABELS,
@@ -132,6 +134,10 @@ const WORDS: Record<string, string> = {
 /** `selfDrive.daily.compact.h24` → `Self-Drive · Daily rate · Compact · 24h`. */
 export function describePath(path: string): string {
   return tokens(path)
-    .map((t) => (typeof t === "number" ? `band ${t + 1}` : (WORDS[t] ?? t.replace(/([A-Z])/g, " $1").toLowerCase())))
+    .map((t, i, all) =>
+      typeof t === "number"
+        ? `${all[i - 1] === "addOns" ? "fee" : "band"} ${t + 1}`
+        : (WORDS[t] ?? t.replace(/([A-Z])/g, " $1").toLowerCase()),
+    )
     .join(" · ");
 }

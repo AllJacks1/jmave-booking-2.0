@@ -5,6 +5,7 @@
  * the chosen service needs. Money in centavos.
  */
 import { z } from "zod";
+import { addOnKeysSchema } from "@/lib/pricing/add-ons";
 import { bodyTypeKeySchema, categoryKeySchema } from "@/lib/pricing/catalog";
 import {
   DRIVER_RATE_MODES,
@@ -70,6 +71,8 @@ export const quoteFormSchema = z.object({
   includeFuel: z.boolean().default(true),
   deposit: centavos.default(200_000),
   depositMethod: method,
+  /** Self-Drive add-on fees ticked (keys of the rate card's `selfDrive.addOns`). */
+  sdAddOns: addOnKeysSchema,
 
   // Shared
   oneWayDistanceKm: z.number().min(0, "Cannot be negative").max(5_000).default(0),
@@ -95,6 +98,8 @@ export const quoteFormSchema = z.object({
   markupPct: z.number().min(0, "Cannot be negative").max(100, "At most 100%").default(0),
   /** Client withholds 2% tax (deducted from the grand total). */
   withholdingTax: z.boolean().default(false),
+  /** With Driver add-on fees ticked (keys of the rate card's `withDriver.addOns`). */
+  wdAddOns: addOnKeysSchema,
   serviceArea: z.enum(SERVICE_AREAS).default("davao_region"),
   mealPerDay: centavos.default(0),
   accommodationPerDay: centavos.default(0),

@@ -52,6 +52,7 @@ export default async function NewQuotePage({ searchParams }: { searchParams: Pro
           businessName={settings.business.name}
           canRedeem={can(user, "rewards.redeem")}
           catalog={catalog}
+          addOns={{ selfDrive: card.data.selfDrive.addOns ?? [], withDriver: card.data.withDriver.addOns ?? [] }}
         />
       )}
     </>

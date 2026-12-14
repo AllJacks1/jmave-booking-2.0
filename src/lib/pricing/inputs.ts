@@ -4,6 +4,7 @@
  * Optional inputs have defaults so blank form fields price cleanly.
  */
 import { z } from "zod";
+import { addOnKeysSchema } from "./add-ons";
 import { rewardsInputShape } from "./rewards";
 import { bodyTypeKeySchema, categoryKeySchema } from "./catalog";
 import { FUEL_TYPES, PAYMENT_METHODS, SERVICE_AREAS } from "./types";
@@ -72,6 +73,8 @@ export const selfDriveInputSchema = z.object({
     .default({ rental: "cash", reservation: "cash", deposit: "cash" }),
   /** Card terminal fee in basis points, from Settings (0 = not charged). */
   terminalFeeBps: z.number().int().min(0).max(10_000).default(0),
+  /** Add-on fees ticked on the quotation (keys of the card's add-ons for this service). */
+  addOns: addOnKeysSchema,
   ...rewardsInputShape,
 });
 export type SelfDriveInput = z.input<typeof selfDriveInputSchema>;
@@ -134,6 +137,8 @@ export const withDriverInputSchema = z.object({
     .default({ rental: "cash", reservation: "cash" }),
   /** Card terminal fee in basis points, from Settings (0 = not charged). */
   terminalFeeBps: z.number().int().min(0).max(10_000).default(0),
+  /** Add-on fees ticked on the quotation (keys of the card's add-ons for this service). */
+  addOns: addOnKeysSchema,
   ...rewardsInputShape,
 });
 export type WithDriverInput = z.input<typeof withDriverInputSchema>;

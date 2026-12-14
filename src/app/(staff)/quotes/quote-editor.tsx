@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,6 +27,7 @@ import {
   SERVICE_AREA_LABELS,
   WD_PACKAGE_LABELS,
   findBody,
+  type AddOn,
   type BodyType,
   type VehicleCatalog,
 } from "@/lib/pricing";
@@ -56,6 +58,8 @@ type Props = {
   revisedFromNumber?: string | null;
   /** Vehicle rows of the active rate card (body type and category choices). */
   catalog: VehicleCatalog;
+  /** Add-on fees of the active rate card, per service (ticked per quotation). */
+  addOns: { selfDrive: AddOn[]; withDriver: AddOn[] };
 };
 
 const METHODS = [
@@ -528,6 +532,12 @@ export function QuoteEditor(props: Props) {
                 ) : null}
               </>
             )}
+            <AddOnChecks
+              key={sd ? "sd" : "wd"}
+              control={control}
+              name={sd ? "sdAddOns" : "wdAddOns"}
+              list={sd ? props.addOns.selfDrive : props.addOns.withDriver}
+            />
           </CardContent>
         </Card>
 
@@ -752,6 +762,40 @@ function RewardsCard({
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+/** Add-on fees of the rate card as checkboxes (one line each, per booking). Ticked keys the card no longer has stay listed so they can be unticked. */
+function AddOnChecks({ control, name, list }: { control: Control<QuoteFormInput>; name: "sdAddOns" | "wdAddOns"; list: AddOn[] }) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => {
+        const ticked: string[] = (field.value as string[] | undefined) ?? [];
+        const gone = ticked.filter((k) => !list.some((a) => a.key === k));
+        if (!list.length && !gone.length) return <></>;
+        const toggle = (key: string, on: boolean) => field.onChange(on ? [...ticked, key] : ticked.filter((k) => k !== key));
+        return (
+          <fieldset className="flex flex-col gap-2 sm:col-span-2" data-testid="add-ons">
+            <legend className="mb-1 text-sm font-medium">Add-on fees</legend>
+            {list.map((a) => (
+              <Label key={a.key} className="flex items-center gap-2 font-normal">
+                <Checkbox checked={ticked.includes(a.key)} onCheckedChange={(v) => toggle(a.key, v === true)} />
+                <span>{a.label}</span>
+                <span className="text-muted-foreground tabular-nums">{fmtPeso(a.amount)} per booking</span>
+              </Label>
+            ))}
+            {gone.map((k) => (
+              <Label key={k} className="flex items-center gap-2 font-normal text-muted-foreground">
+                <Checkbox checked onCheckedChange={() => toggle(k, false)} />
+                <span>{k} (no longer on the rate card)</span>
+              </Label>
+            ))}
+          </fieldset>
+        );
+      }}
+    />
   );
 }
 

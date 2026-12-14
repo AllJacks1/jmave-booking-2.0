@@ -136,6 +136,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
       deposit: form.deposit,
       paymentMethods: { rental: form.rentalMethod, reservation: form.reservationMethod, deposit: form.depositMethod },
       terminalFeeBps: ctx.terminalFeeBps ?? 0,
+      addOns: form.sdAddOns,
       ...rewardsInput(form),
     };
     const result = priceSelfDrive(input, ctx.card, pricingCtx);
@@ -178,6 +179,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
     discount: form.discount,
     paymentMethods: { rental: form.rentalMethod, reservation: form.reservationMethod },
     terminalFeeBps: ctx.terminalFeeBps ?? 0,
+    addOns: form.wdAddOns,
     ...rewardsInput(form),
   };
   const result = priceWithDriver(input, ctx.card, pricingCtx);

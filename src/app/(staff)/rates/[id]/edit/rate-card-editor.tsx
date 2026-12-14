@@ -15,7 +15,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { describePath, setPath } from "@/lib/pricing/paths";
 import { diffRateCards, rateCardDataSchema, type RateCardData } from "@/lib/pricing/rate-card";
 import { removeVehicleRow } from "@/lib/pricing/vehicle-rows";
+import { removeAddOn, removeDriverBand, type AddOnService } from "@/lib/pricing/add-ons";
 import { reviseActiveRateCardAction, updateDraftAction } from "../../actions";
+import { AddBandDialog, AddFeeDialog } from "./add-rule-dialogs";
 import { AddVehicleRowDialog } from "./add-vehicle-row-dialog";
 
 /** Zod issue path (`withDriver.driverFee.h8.0`) → table path (`withDriver.driverFee.h8[0]`). */
@@ -52,6 +54,8 @@ export function RateCardEditor({
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [adding, setAdding] = useState(false);
+  const [addingFee, setAddingFee] = useState<AddOnService | null>(null);
+  const [addingBand, setAddingBand] = useState(false);
 
   const unsaved = diffRateCards(initialData, data).length;
 
@@ -61,6 +65,13 @@ export function RateCardEditor({
 
   function removeRow(bodyType: string, category: string | null) {
     const r = removeVehicleRow(data, bodyType, category);
+    if ("error" in r) return void toast.error(r.error);
+    setData(r.data);
+    setErrors({});
+  }
+
+  function removeBand(index: number) {
+    const r = removeDriverBand(data, index);
     if ("error" in r) return void toast.error(r.error);
     setData(r.data);
     setErrors({});
@@ -133,6 +144,31 @@ export function RateCardEditor({
         onAddRow={() => setAdding(true)}
         onRemoveRow={removeRow}
         usage={usage}
+        onAddFee={setAddingFee}
+        onRemoveFee={(service, key) => {
+          setData((d) => removeAddOn(d, service, key));
+          setErrors({});
+        }}
+        onAddBand={() => setAddingBand(true)}
+        onRemoveBand={removeBand}
+      />
+      <AddFeeDialog
+        service={addingFee}
+        onOpenChange={(o) => !o && setAddingFee(null)}
+        data={data}
+        onAdd={(next, label) => {
+          setData(next);
+          toast.success(`Added ${label}. Staff can tick it on quotations once this card is active.`);
+        }}
+      />
+      <AddBandDialog
+        open={addingBand}
+        onOpenChange={setAddingBand}
+        data={data}
+        onAdd={(next, index) => {
+          setData(next);
+          toast.success(`Added band ${index + 1}. Fill in its fees, then save.`);
+        }}
       />
       <AddVehicleRowDialog
         open={adding}

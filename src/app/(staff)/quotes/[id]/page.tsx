@@ -13,7 +13,8 @@ import { fmtDateTime, quoteText } from "@/lib/quotes/document";
 import { quotationDeliveries } from "@/lib/quotes/email";
 import { requireQuotesPage } from "@/lib/quotes/page";
 import { getQuotation, listVehiclesForQuotes, toDoc } from "@/lib/quotes/service";
-import { activeCatalog, catalogOfCard } from "@/lib/rates/service";
+import { vehicleCatalog } from "@/lib/pricing/catalog";
+import { catalogOfCard, getActiveRateCard } from "@/lib/rates/service";
 import { getSettings } from "@/lib/settings/service";
 import { QuoteEditor } from "../quote-editor";
 import { ImportedQuote } from "./imported-quote";
@@ -50,7 +51,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   }
 
   if ((q.kind === "quick" || q.status === "draft") && q.form) {
-    const [vehicles, catalog] = await Promise.all([listVehiclesForQuotes(), activeCatalog()]);
+    const [vehicles, active] = await Promise.all([listVehiclesForQuotes(), getActiveRateCard()]);
     return (
       <>
         <PageHeader
@@ -63,7 +64,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           id={q.id}
           initial={q.form}
           vehicles={vehicles}
-          catalog={catalog}
+          catalog={vehicleCatalog(active?.data)}
+          addOns={{ selfDrive: active?.data.selfDrive.addOns ?? [], withDriver: active?.data.withDriver.addOns ?? [] }}
           initialClient={
             q.client
               ? {

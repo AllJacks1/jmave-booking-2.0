@@ -30,6 +30,7 @@ export default async function QuickQuotePage() {
           canOverrideBlacklist={can(user, "quotes.override_blacklist")}
           businessName={settings.business.name}
           catalog={vehicleCatalog(card.data)}
+          addOns={{ selfDrive: card.data.selfDrive.addOns ?? [], withDriver: card.data.withDriver.addOns ?? [] }}
         />
       )}
     </>

@@ -17,6 +17,7 @@ import { withDriverInputSchema, type WithDriverInput, type WithDriverParsed } fr
 import { applyBps, ceilTo, mulDiv, remarkNumber, remarkPesos } from "./math";
 import type { RateCardData } from "./rate-card";
 import { rewardsLines, type RewardsRedemption } from "./rewards";
+import { addOnLines } from "./add-ons";
 import { bodyTypeLabel, rateKeyFor, vehicleCatalog } from "./catalog";
 import {
   PricingInputError,
@@ -248,6 +249,11 @@ export function priceWithDriver(
       }
     }
   }
+
+  // 11b. Add-on fees ticked on the quotation, per booking (rounded with lines 1–11)
+  const addOns = addOnLines(card, "withDriver", input.addOns);
+  lines.push(...addOns.lines);
+  warnings.push(...addOns.warnings);
 
   // 12. Rounding adjustment (PLAN Q1, fix B7)
   const beforeRounding = sum(lines);

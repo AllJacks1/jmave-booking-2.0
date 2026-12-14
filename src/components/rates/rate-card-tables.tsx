@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { PlusIcon, Trash2Icon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { createContext, useContext, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatValue, fromInput, getPath, toInput } from "@/lib/pricing/paths";
 import type { RateCardData } from "@/lib/pricing/rate-card";
+import { addOnsOf, isAddedBand, type AddOnService } from "@/lib/pricing/add-ons";
 import { vehicleCatalog, type CatalogBody, type CatalogRow } from "@/lib/pricing/catalog";
 import { SERVICE_AREA_LABELS, SERVICE_AREAS } from "@/lib/pricing/types";
 
@@ -25,6 +26,14 @@ type Props = {
   onRemoveRow?: (bodyType: string, category: string | null) => void;
   /** Vehicles using each body type / rate row: an added row in use cannot be removed. */
   usage?: { bodies: Record<string, number>; rows: Record<string, number> };
+  /** Editing: open the add-fee dialog for a service's rules table. */
+  onAddFee?: (service: AddOnService) => void;
+  /** Editing: remove an add-on fee. */
+  onRemoveFee?: (service: AddOnService, key: string) => void;
+  /** Editing: open the add-band dialog (driver-fee table). */
+  onAddBand?: () => void;
+  /** Editing: remove a band added on the card. */
+  onRemoveBand?: (index: number) => void;
 };
 
 /** The rate card as readable tables (same layout as pricing.md). */
@@ -109,8 +118,52 @@ function AddRowButton() {
   );
 }
 
+/** Button under a table (editing only). */
+function AddButton({ label, onClick }: { label: string; onClick?: () => void }) {
+  if (!onClick) return null;
+  return (
+    <div>
+      <Button type="button" variant="outline" size="sm" onClick={onClick}>
+        <PlusIcon />
+        {label}
+      </Button>
+    </div>
+  );
+}
+
+/** Rules-table rows for a service's add-on fees: name (+ remove when editing) and amount per booking. */
+function addOnRows(props: Props, service: AddOnService): { keys: string[]; rows: ReactNode[][] } {
+  const list = addOnsOf(props.data, service);
+  return {
+    keys: list.map((a) => `fee:${a.key}`),
+    rows: list.map((a, i) => [
+      <RowLabel
+        key="l"
+        label={`${a.label} (add-on, per booking)`}
+        custom
+        remove={
+          props.onRemoveFee
+            ? {
+                inUse: 0,
+                what: "fee",
+                onClick: () => {
+                  if (confirm(`Remove the ${a.label} fee from this card?`)) props.onRemoveFee!(service, a.key);
+                },
+              }
+            : undefined
+        }
+      />,
+      <V key="v" path={`${service}.addOns[${i}].amount`} />,
+    ]),
+  };
+}
+
 export function RateCardTables(props: Props) {
   const { data, onRemoveRow, usage } = props;
+  const sdFees = addOnRows(props, "selfDrive");
+  const wdFees = addOnRows(props, "withDriver");
+  const SD_RULES = 11;
+  const WD_RULES = 8;
   const catalog = vehicleCatalog(data);
   const bodyLabel = (b: CatalogBody) => (
     <RowLabel
@@ -212,8 +265,11 @@ export function RateCardTables(props: Props) {
               ["April promo long rate from (days)", <V key="9" path="selfDrive.promos.aprilTiered.longFromDays" />],
               ["City Saver (flat per booking)", <V key="10" path="selfDrive.promos.citySaver" />],
               ["City Saver Plus (flat per booking)", <V key="11" path="selfDrive.promos.citySaverPlus" />],
+              ...sdFees.rows,
             ]}
+            rowKeys={[...Array.from({ length: SD_RULES }, (_, i) => `rule:${i}`), ...sdFees.keys]}
           />
+          <AddButton label="Add fee" onClick={props.onAddFee ? () => props.onAddFee!("selfDrive") : undefined} />
         </Section>
 
         <Section title="With Driver — daily rates (1–14 days)">
@@ -273,8 +329,29 @@ export function RateCardTables(props: Props) {
             head={[
               "Hours",
               ...data.withDriver.driverFee.bandMaxKm.map((_, i) => (
-                <span key={i} className="flex items-center gap-1 whitespace-nowrap">
+                <span key={i} className="flex items-center justify-end gap-1 whitespace-nowrap">
                   ≤ <V path={`withDriver.driverFee.bandMaxKm[${i}]`} /> km
+                  {isAddedBand(data, i) ? (
+                    props.onRemoveBand ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-6 text-muted-foreground hover:text-destructive"
+                        aria-label={`Remove band ${i + 1}`}
+                        title="Remove this band"
+                        onClick={() => {
+                          if (confirm(`Remove band ${i + 1} and its fees from this card?`)) props.onRemoveBand!(i);
+                        }}
+                      >
+                        <XIcon className="size-3.5" />
+                      </Button>
+                    ) : (
+                      <Badge variant="secondary" className="text-[10px]">
+                        Added
+                      </Badge>
+                    )
+                  ) : null}
                 </span>
               )),
             ]}
@@ -283,6 +360,7 @@ export function RateCardTables(props: Props) {
               ...data.withDriver.driverFee[t].map((_, i) => <V key={i} path={`withDriver.driverFee.${t}[${i}]`} />),
             ])}
           />
+          <AddButton label="Add distance band" onClick={props.onAddBand} />
         </Section>
 
         <Section title="With Driver — rules and fees">
@@ -297,8 +375,11 @@ export function RateCardTables(props: Props) {
               ["Rounding step", <V key="6" path="withDriver.roundingStep" />],
               ["Fuel km factor (round trip + 10%)", <V key="7" path="withDriver.fuelFactorTenths" />],
               ["Night differential (22:01–06:00)", <V key="8" path="withDriver.nightDiffBps" />],
+              ...wdFees.rows,
             ]}
+            rowKeys={[...Array.from({ length: WD_RULES }, (_, i) => `rule:${i}`), ...wdFees.keys]}
           />
+          <AddButton label="Add fee" onClick={props.onAddFee ? () => props.onAddFee!("withDriver") : undefined} />
           <Grid
             head={["Body type", "Excess hour, renter's fuel", "Excess hour, ALL IN PACKAGE", "Pick-up/drop-off (unused)"]}
             rowKeys={catalog.bodies.map((b) => b.key)}

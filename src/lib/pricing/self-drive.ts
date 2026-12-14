@@ -16,6 +16,7 @@ import { selfDriveInputSchema, type SelfDriveInput, type SelfDriveParsed } from 
 import { applyBps, remarkNumber, remarkPesos } from "./math";
 import { rewardsLines, type RewardsRedemption } from "./rewards";
 import type { RateCardData } from "./rate-card";
+import { addOnLines } from "./add-ons";
 import { bodyTypeLabel, rateKeyFor, vehicleCatalog } from "./catalog";
 import type { PriceLine, PricingContext } from "./types";
 
@@ -145,6 +146,11 @@ export function priceSelfDrive(
       ),
     );
   }
+
+  // 11. Add-on fees ticked on the quotation, per booking
+  const addOns = addOnLines(card, "selfDrive", input.addOns);
+  lines.push(...addOns.lines);
+  warnings.push(...addOns.warnings);
 
   const subtotal = sum(lines);
 
