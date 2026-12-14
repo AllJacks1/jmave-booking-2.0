@@ -116,10 +116,8 @@ const WORDS: Record<string, string> = {
   excessPerKm: "Excess ₱/km",
   d30: "30+ days",
   d15to29: "15–29 days",
-  h24: "24h",
-  h12: "12h",
-  h10: "10h",
-  h8: "8h",
+  hourTiers: "Hour tiers",
+  categoryEdits: "Category edits",
   rentersFuel: "Renter's fuel",
   allIn: "ALL IN PACKAGE",
   promos: "Promos",
@@ -137,7 +135,7 @@ export function describePath(path: string): string {
     .map((t, i, all) =>
       typeof t === "number"
         ? `${all[i - 1] === "addOns" ? "fee" : "band"} ${t + 1}`
-        : (WORDS[t] ?? t.replace(/([A-Z])/g, " $1").toLowerCase()),
+        : (WORDS[t] ?? (/^h\d+$/.test(t) ? `${t.slice(1)}h` : t.replace(/([A-Z])/g, " $1").toLowerCase())),
     )
     .join(" · ");
 }

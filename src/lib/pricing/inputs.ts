@@ -26,7 +26,8 @@ const distanceKm = z
   .multipleOf(0.001, "At most 3 decimals")
   .default(0);
 
-const blockHours = z.union([z.literal(8), z.literal(12)]).nullable().default(null);
+/** Additional-hours block: one of the card's tiers under 24h (checked by the engine). */
+const blockHours = z.number().int("Whole hours").min(1).max(23).nullable().default(null);
 
 export const SD_PROMOS = ["none", "APRIL_TIERED", "CITY_SAVER", "CITY_SAVER_PLUS"] as const;
 export type SdPromo = (typeof SD_PROMOS)[number];
@@ -50,7 +51,8 @@ export const selfDriveInputSchema = z.object({
   category: categoryKeySchema.nullable().default(null),
   /** Fuel type of the chosen vehicle; null = by body type. */
   fuelType: z.enum(FUEL_TYPES).nullable().default(null),
-  hoursTier: z.union([z.literal(8), z.literal(12), z.literal(24)]),
+  /** One of the card's Self-Drive hour tiers (checked by the engine). */
+  hoursTier: z.number().int("Whole hours").min(1).max(24),
   days: z.number().int("Whole days").min(1, "At least 1 day").max(365),
   additionalHoursBlock: blockHours,
   extensionHours: z.number().int().min(0).max(240).default(0),

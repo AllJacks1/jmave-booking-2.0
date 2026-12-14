@@ -4,7 +4,15 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, db } from "@/db/client";
 import { auditLog, rateCards, vehicles } from "@/db/schema";
 import { createVehicle, deleteVehicle, updateVehicle } from "@/lib/fleet/service";
-import { addVehicleRow, EXPECTED_RATE_CARD_V1, removeVehicleRow, type NewVehicleRow, type RateCardData } from "@/lib/pricing";
+import {
+  addHourTier,
+  addVehicleRow,
+  EXPECTED_RATE_CARD_V1,
+  removeVehicleRow,
+  renameCategory,
+  type NewVehicleRow,
+  type RateCardData,
+} from "@/lib/pricing";
 import { SD2_FORM } from "@/lib/quotes/fixtures";
 import { getDocById, previewPrice, saveQuick } from "@/lib/quotes/service";
 import { activateRateCard, activeCatalog, getActiveRateCard, reviseActiveRateCard, vehicleRowUsage } from "@/lib/rates/service";
@@ -105,6 +113,49 @@ describe.skipIf(!hasTestDb)("Rate card vehicle rows against the database", () =>
     ok(await reviseActiveRateCard(sa, { id: v3card.id, name: v3card.name, notes: "", data: noCoach.data }));
     expect((await activeCatalog()).bodies.some((b) => b.key === "coaster")).toBe(false);
     expect(await db.select().from(vehicles)).toHaveLength(0);
+  });
+
+  it("built-in categories: renamed ones keep their cars; a used one cannot be removed; an added hour tier prices quotations", async () => {
+    const sa = await makeUser("super_admin");
+    await seedWithRows(sa);
+    const car = ok(await createVehicle(sa, { displayName: "Sedan One", plate: "TST 7101", bodyType: "sedan", category: "primo" }));
+    let active = (await getActiveRateCard())!;
+
+    // Removing Sedan Primo while a car uses it is refused on save.
+    const noPrimo = removeVehicleRow(active.data, "sedan", "primo");
+    if ("error" in noPrimo) throw new Error(noPrimo.error);
+    expect(await reviseActiveRateCard(sa, { id: active.id, name: active.name, notes: "", data: noPrimo.data })).toMatchObject({
+      ok: false,
+      status: 409,
+      error: expect.stringContaining("Sedan One"),
+    });
+
+    // Rename Primo, remove the unused Premium, add a 6h Self-Drive tier.
+    let data = active.data;
+    for (const step of [
+      (d: RateCardData) => renameCategory(d, "sedan", "primo", "Primo Plus"),
+      (d: RateCardData) => removeVehicleRow(d, "sedan", "premium"),
+      (d: RateCardData) => addHourTier(d, "selfDrive", 6),
+    ]) {
+      const r = step(data);
+      if ("error" in r) throw new Error(r.error);
+      data = r.data;
+    }
+    for (const t of [data.selfDrive.daily, data.selfDrive.additionalHours]) for (const row of Object.values(t)) row.h6 = 90000;
+    ok(await reviseActiveRateCard(sa, { id: active.id, name: active.name, notes: "", data }));
+    active = (await getActiveRateCard())!;
+    expect(active.data.selfDrive.hourTiers).toEqual([6, 8, 12, 24]);
+    const catalog = await activeCatalog();
+    expect(catalog.rows.filter((r) => r.bodyType === "sedan").map((r) => r.label)).toEqual(["Sedan Budgetmile", "Sedan Primo Plus"]);
+
+    // The car stays on its category; quotations print the new name and price the 6h tier.
+    expect((await db.select().from(vehicles).where(eq(vehicles.id, car.id)))[0].category).toBe("primo");
+    const sixHours = { ...SD2_FORM, bodyType: "sedan", category: "primo", endDate: "2026-11-22", endTime: "17:00" };
+    const preview = ok(await previewPrice(sa, sixHours));
+    expect(preview.error).toBeNull();
+    expect(preview.result?.lines[0].amount).toBe(90000);
+    const { id } = ok(await saveQuick(sa, { form: sixHours }));
+    expect((await getDocById(id))!.doc.categoryLabel).toBe("Primo Plus");
   });
 
   it("Admin cannot add rows (rate cards stay Super Admin only)", async () => {

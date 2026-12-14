@@ -34,6 +34,7 @@ import { getHold, setHold, VehicleConflictError } from "@/lib/holds";
 import {
   billedDays,
   computeReturnCharges,
+  hourTiersOf,
   priceExtension,
   rateCardDataSchema,
   type BodyType,
@@ -222,7 +223,7 @@ async function computeReturn(tx: DbOrTx, cur: BookingRow, input: { odometerKm: n
     });
   }
   const [ctx, settings, quoted, ledger] = await Promise.all([pricingContext(tx, cur), getSettings(tx), quotedExcess(tx, cur.id), ledgerFor(tx, cur.id)]);
-  const days = billedDays(cur.service, cur.startAt, cur.endAt, ctx.quotedDays);
+  const days = billedDays(cur.service, cur.startAt, cur.endAt, ctx.quotedDays, hourTiersOf(ctx.card, "selfDrive"));
   const charges = computeReturnCharges(ctx.card, {
     service: cur.service,
     bodyType: ctx.bodyType,

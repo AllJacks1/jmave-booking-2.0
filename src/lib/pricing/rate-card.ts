@@ -6,6 +6,16 @@
 import { z } from "zod";
 import { addOnIssues, addOnsSchema, MAX_DRIVER_BANDS } from "./add-ons";
 import { customVehicleIssues, customVehiclesSchema, vehicleCatalog } from "./catalog";
+import {
+  DEFAULT_HOUR_TIERS,
+  FULL_DAY_HOURS,
+  hourTierIssue,
+  hourTiersSchema,
+  TIER_KEY_RE,
+  tierKey,
+  upgradeHourTiers,
+  type TierService,
+} from "./hour-tiers";
 import { SERVICE_AREAS } from "./types";
 
 const num = () => z.number({ error: "Enter a number" });
@@ -39,14 +49,15 @@ export const vehicleClassSchema = z.object({
   excessPerKm: centavos,
 });
 
-const sdDailySchema = z.object({ h24: centavos, h12: centavos, h8: centavos });
-const wdDailySchema = z.object({ h24: centavos, h12: centavos, h10: centavos, h8: centavos });
-const blockSchema = z.object({ h8: centavos, h12: centavos });
+/** One price per hour tier (`h24`, `h8`, …); the keys are checked against the service's tiers below. */
+const tierPrices = z.record(z.string().regex(TIER_KEY_RE, "Not an hour tier"), centavos);
 
 /** One fee per distance band; the length must match `bandMaxKm` (checked below). */
 const bandRow = z.array(centavos).min(1).max(MAX_DRIVER_BANDS);
 
-export const rateCardDataSchema = z
+export const rateCardDataSchema = z.preprocess(
+  upgradeHourTiers,
+  z
   .object({
     /** Body types and categories added on this card (catalog.ts). Missing on older cards = none. */
     customVehicles: customVehiclesSchema.optional(),
@@ -55,9 +66,12 @@ export const rateCardDataSchema = z
     mileageAllowanceKmPerDay: positive,
 
     selfDrive: z.object({
-      daily: byRateKey(sdDailySchema),
-      /** Additional hours block (one extra partial day). Categorised rows follow their category's 8h/12h rate. */
-      additionalHours: byRateKey(blockSchema),
+      /** Consecutive-hours packages, ascending, 24 included (hour-tiers.ts). Missing = 8, 12, 24. */
+      hourTiers: hourTiersSchema.optional(),
+      /** Per rate row, one price per hour tier. */
+      daily: byRateKey(tierPrices),
+      /** Additional hours block (one extra partial day), one price per tier under 24h. */
+      additionalHours: byRateKey(tierPrices),
       hourlyExtension: byBody(centavos),
       /** Taken off the daily rate when the 7-day discount applies (days > 6). */
       sevenDayDiscountPerDay: centavos,
@@ -80,25 +94,30 @@ export const rateCardDataSchema = z
     }),
 
     withDriver: z.object({
-      /** 1–14 day trips. */
-      daily: byRateKey(wdDailySchema),
+      /** Consecutive-hours packages, ascending, 24 included (hour-tiers.ts). Missing = 8, 10, 12, 24. */
+      hourTiers: hourTiersSchema.optional(),
+      /** 1–14 day trips, one price per hour tier. */
+      daily: byRateKey(tierPrices),
       /** Per day for 15–29 days and 30+ days, by service area. */
       longTerm: byBody(
         z.record(z.enum(SERVICE_AREAS), z.object({ d30: centavos, d15to29: centavos })),
       ),
       longTermFromDays: z.number().int().min(2),
       longTermFullFromDays: z.number().int().min(2),
-      additionalHoursCar: byRateKey(blockSchema),
-      driverFee: z.object({
-        /** Upper km bound of each one-way distance band, ascending. Above the last uses the last. */
-        bandMaxKm: z.array(positive).min(1, "Needs at least one band").max(MAX_DRIVER_BANDS, `${MAX_DRIVER_BANDS} bands at most`),
-        h8: bandRow,
-        h10: bandRow,
-        h12: bandRow,
-        h24: bandRow,
-        /** `true` for bands added in the app (removable); missing = none added. */
-        addedBands: z.array(z.boolean()).optional(),
-      }),
+      /** One price per tier under 24h. */
+      additionalHoursCar: byRateKey(tierPrices),
+      /**
+       * One row of band fees per hour tier (`h8: [...]`, read with
+       * `driverFeeRow`); the keys are checked against the tiers below.
+       */
+      driverFee: z
+        .object({
+          /** Upper km bound of each one-way distance band, ascending. Above the last uses the last. */
+          bandMaxKm: z.array(positive).min(1, "Needs at least one band").max(MAX_DRIVER_BANDS, `${MAX_DRIVER_BANDS} bands at most`),
+          /** `true` for bands added in the app (removable); missing = none added. */
+          addedBands: z.array(z.boolean()).optional(),
+        })
+        .catchall(bandRow),
       workingHourFee: centavos,
       workingHourMaxKm: positive,
       holidayMultiplier: z.number().int().min(1).max(5),
@@ -145,11 +164,41 @@ export const rateCardDataSchema = z
       }
     }
 
+    // Hour tiers: valid lists, and one price per tier (blocks: per tier under 24h) in every row.
+    for (const service of ["selfDrive", "withDriver"] as const satisfies readonly TierService[]) {
+      const tiers = card[service].hourTiers ?? [...DEFAULT_HOUR_TIERS[service]];
+      const issue = hourTierIssue(tiers);
+      if (issue) ctx.addIssue({ code: "custom", path: [service, "hourTiers"], message: issue });
+      const all = tiers.map(tierKey);
+      const blocks = tiers.filter((h) => h < FULL_DAY_HOURS).map(tierKey);
+      const tables = service === "selfDrive" ? (["daily", "additionalHours"] as const) : (["daily", "additionalHoursCar"] as const);
+      tables.forEach((t, i) => {
+        const keys = i === 0 ? all : blocks;
+        const rec = (card[service] as unknown as Record<string, Record<string, Record<string, number>>>)[t];
+        for (const [row, prices] of Object.entries(rec)) {
+          for (const k of keys) {
+            if (!(k in prices)) ctx.addIssue({ code: "custom", path: [service, t, row, k], message: "Fill in this price" });
+          }
+          for (const k of Object.keys(prices)) {
+            if (!keys.includes(k)) ctx.addIssue({ code: "custom", path: [service, t, row, k], message: "Not an hour tier on this card" });
+          }
+        }
+      });
+    }
+
     const fee = card.withDriver.driverFee;
     const bands = fee.bandMaxKm;
-    for (const t of ["h8", "h10", "h12", "h24"] as const) {
-      if (fee[t].length !== bands.length) {
+    const wdTiers = (card.withDriver.hourTiers ?? DEFAULT_HOUR_TIERS.withDriver).map(tierKey);
+    for (const t of wdTiers) {
+      const row = fee[t] as number[] | undefined;
+      if (!row) ctx.addIssue({ code: "custom", path: ["withDriver", "driverFee", t], message: "Fill in this hour tier" });
+      else if (row.length !== bands.length) {
         ctx.addIssue({ code: "custom", path: ["withDriver", "driverFee", t], message: `Needs ${bands.length} bands` });
+      }
+    }
+    for (const k of Object.keys(fee)) {
+      if (k !== "bandMaxKm" && k !== "addedBands" && !wdTiers.includes(k)) {
+        ctx.addIssue({ code: "custom", path: ["withDriver", "driverFee", k], message: "Not an hour tier on this card" });
       }
     }
     if (fee.addedBands && fee.addedBands.length !== bands.length) {
@@ -164,9 +213,16 @@ export const rateCardDataSchema = z
         });
       }
     }
-  });
+  }),
+);
 
 export type RateCardData = z.infer<typeof rateCardDataSchema>;
+
+/** Driver fees of one With Driver hour tier, one per distance band (empty when the card has no such tier). */
+export function driverFeeRow(card: Pick<RateCardData, "withDriver">, hours: number): number[] {
+  const row = (card.withDriver.driverFee as Record<string, unknown>)[tierKey(hours)];
+  return Array.isArray(row) ? (row as number[]) : [];
+}
 export type VehicleClass = z.infer<typeof vehicleClassSchema>;
 
 /** Flatten a rate card into `path → value` pairs (for diffs and self-checks). */

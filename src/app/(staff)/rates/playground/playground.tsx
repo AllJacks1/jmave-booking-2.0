@@ -12,7 +12,9 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatPeso } from "@/lib/money";
 import {
+  blockTiersOf,
   findBody,
+  hourTiersOf,
   vehicleCatalog,
   DRIVER_RATE_MODE_LABELS,
   DRIVING_TERM_LABELS,
@@ -93,7 +95,7 @@ export function Playground({ card, cards, holidays, fuelPrices, terminalFeeBps }
     days: 1,
     oneWayDistanceKm: 50,
     pricingBasis: "all_in" as WithDriverInput["pricingBasis"],
-    additionalHoursBlock: null as 8 | 12 | null,
+    additionalHoursBlock: null as number | null,
     package: "round_trip" as WithDriverInput["package"],
     drivingTerm: "back_and_forth" as WithDriverInput["drivingTerm"],
     driverRateMode: "contract_rate" as WithDriverInput["driverRateMode"],
@@ -169,9 +171,9 @@ export function Playground({ card, cards, holidays, fuelPrices, terminalFeeBps }
             <CardContent className="grid gap-4 sm:grid-cols-2">
               <Sel label="Body type" value={sd.bodyType} options={catalog.bodies.map((b) => ({ value: b.key, label: b.label }))} onChange={(v) => upSd({ bodyType: v, category: defaultCat(v) })} />
               <Sel label="Category" value={sd.category ?? ""} disabled={catsFor(sd.bodyType).length === 0} options={catOptions(sd.bodyType, false)} onChange={(v) => upSd({ category: v || null })} />
-              <Sel label="Hours" value={String(sd.hoursTier)} options={[24, 12, 8].map((h) => ({ value: String(h), label: `${h} hours` }))} onChange={(v) => upSd({ hoursTier: Number(v) as 8 | 12 | 24 })} />
+              <Sel label="Hours" value={String(sd.hoursTier)} options={hourTiersOf(card.data, "selfDrive").reverse().map((h) => ({ value: String(h), label: `${h} hours` }))} onChange={(v) => upSd({ hoursTier: Number(v) })} />
               <Num label="Days" value={sd.days} onChange={(v) => upSd({ days: v ?? 0 })} />
-              <Sel label="Additional hours block" value={String(sd.additionalHoursBlock ?? "")} options={[{ value: "", label: "None" }, { value: "8", label: "8 hours" }, { value: "12", label: "12 hours" }]} onChange={(v) => upSd({ additionalHoursBlock: v ? (Number(v) as 8 | 12) : null })} />
+              <Sel label="Additional hours block" value={String(sd.additionalHoursBlock ?? "")} options={[{ value: "", label: "None" }, ...blockTiersOf(card.data, "selfDrive").map((h) => ({ value: String(h), label: `${h} hours` }))]} onChange={(v) => upSd({ additionalHoursBlock: v ? Number(v) : null })} />
               <Num label="Hourly extension (hours)" value={sd.extensionHours ?? 0} onChange={(v) => upSd({ extensionHours: v ?? 0 })} />
               <Sel label="OT premium slot" value={sd.otPremiumSlot ?? "none"} options={opts(OT_SLOT_LABELS)} onChange={(v) => upSd({ otPremiumSlot: v as SelfDriveInput["otPremiumSlot"] })} />
               <Sel label="Promo" value={sd.promo ?? "none"} options={opts(SD_PROMO_LABELS)} onChange={(v) => upSd({ promo: v as SelfDriveInput["promo"] })} />
@@ -242,7 +244,7 @@ export function Playground({ card, cards, holidays, fuelPrices, terminalFeeBps }
               <Sel label="Driving term" value={wd.drivingTerm!} options={opts(DRIVING_TERM_LABELS)} onChange={(v) => upWd({ drivingTerm: v as WithDriverInput["drivingTerm"] })} />
               <Sel label="Driver rate" value={wd.driverRateMode!} options={opts(DRIVER_RATE_MODE_LABELS)} onChange={(v) => upWd({ driverRateMode: v as WithDriverInput["driverRateMode"] })} />
               <Sel label="Pricing basis" value={wd.pricingBasis!} options={opts(PRICING_BASIS_LABELS)} onChange={(v) => upWd({ pricingBasis: v as WithDriverInput["pricingBasis"] })} />
-              <Sel label="Additional hours block" value={String(wd.additionalHoursBlock ?? "")} options={[{ value: "", label: "None" }, { value: "8", label: "8 hours" }, { value: "12", label: "12 hours" }]} onChange={(v) => upWd({ additionalHoursBlock: v ? (Number(v) as 8 | 12) : null })} />
+              <Sel label="Additional hours block" value={String(wd.additionalHoursBlock ?? "")} options={[{ value: "", label: "None" }, ...blockTiersOf(card.data, "withDriver").map((h) => ({ value: String(h), label: `${h} hours` }))]} onChange={(v) => upWd({ additionalHoursBlock: v ? Number(v) : null })} />
               <Sel label="Event" value={wd.event!} options={[{ value: "auto", label: "From holiday list" }, { value: "regular", label: "Regular day" }, { value: "holiday", label: "Holiday" }]} onChange={(v) => upWd({ event: v as WithDriverInput["event"] })} />
               <Sel label="Service area (15+ days)" value={wd.serviceArea!} options={opts(SERVICE_AREA_LABELS)} onChange={(v) => upWd({ serviceArea: v as WithDriverInput["serviceArea"] })} />
               <Sel label="Client type" value={wd.clientType!} options={[{ value: "individual", label: "Individual" }, { value: "corporate", label: "Corporate" }]} onChange={(v) => upWd({ clientType: v as WithDriverInput["clientType"] })} />

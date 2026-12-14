@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon, Trash2Icon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { createContext, useContext, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { formatValue, fromInput, getPath, toInput } from "@/lib/pricing/paths";
 import type { RateCardData } from "@/lib/pricing/rate-card";
 import { addOnsOf, isAddedBand, type AddOnService } from "@/lib/pricing/add-ons";
 import { vehicleCatalog, type CatalogBody, type CatalogRow } from "@/lib/pricing/catalog";
+import { blockTiersOf, FULL_DAY_HOURS, hourTiersOf, tierKey, type TierService } from "@/lib/pricing/hour-tiers";
 import { SERVICE_AREA_LABELS, SERVICE_AREAS } from "@/lib/pricing/types";
 
 type Props = {
@@ -20,12 +21,18 @@ type Props = {
   compareTo?: RateCardData;
   /** Validation errors keyed by path (`[0]` form). */
   errors?: Record<string, string>;
-  /** Editing: open the add-vehicle-row dialog (button under each vehicle table). */
-  onAddRow?: () => void;
-  /** Editing: remove an added row (category null = the whole added body type). */
+  /** Editing: open the add-vehicle-row dialog (button under each vehicle table); a body type preselects it. */
+  onAddRow?: (bodyType?: string) => void;
+  /** Editing: remove a category row (built-in or added), or (category null) a whole added body type. */
   onRemoveRow?: (bodyType: string, category: string | null) => void;
-  /** Vehicles using each body type / rate row: an added row in use cannot be removed. */
+  /** Editing: open the rename dialog for a category. */
+  onRenameCategory?: (bodyType: string, category: string) => void;
+  /** Vehicles using each body type / rate row: a row in use cannot be removed. */
   usage?: { bodies: Record<string, number>; rows: Record<string, number> };
+  /** Editing: open the add-hour-tier dialog for a service. */
+  onAddTier?: (service: TierService) => void;
+  /** Editing: remove an hour tier (not 24h) and its prices. */
+  onRemoveTier?: (service: TierService, hours: number) => void;
   /** Editing: open the add-fee dialog for a service's rules table. */
   onAddFee?: (service: AddOnService) => void;
   /** Editing: remove an add-on fee. */
@@ -76,7 +83,7 @@ function V({ path, suffix }: { path: string; suffix?: string }) {
   );
 }
 
-/** Row label; editing adds a remove button on rows added on the card. */
+/** Row label; editing adds a remove button on rows that can be removed. */
 function RowLabel({ label, custom, remove }: { label: string; custom: boolean; remove?: { inUse: number; onClick: () => void; what: string } }) {
   return (
     <span className="flex items-center gap-2">
@@ -86,7 +93,7 @@ function RowLabel({ label, custom, remove }: { label: string; custom: boolean; r
           Added
         </Badge>
       ) : null}
-      {custom && remove ? (
+      {remove ? (
         <Button
           type="button"
           variant="ghost"
@@ -110,11 +117,110 @@ function AddRowButton() {
   if (!onAddRow) return null;
   return (
     <div>
-      <Button type="button" variant="outline" size="sm" onClick={onAddRow}>
+      <Button type="button" variant="outline" size="sm" onClick={() => onAddRow()}>
         <PlusIcon />
         Add vehicle row
       </Button>
     </div>
+  );
+}
+
+/** Column head of an hour tier; editing adds a remove button (not on 24h). */
+function TierHead({ service, hours, label }: { service: TierService; hours: number; label: string }) {
+  const { onRemoveTier } = useContext(CardContext)!;
+  return (
+    <span className="flex items-center justify-end gap-1 whitespace-nowrap">
+      {label}
+      {onRemoveTier && hours !== FULL_DAY_HOURS ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-6 text-muted-foreground hover:text-destructive"
+          aria-label={`Remove the ${hours}h tier`}
+          title={`Remove the ${hours}h tier`}
+          onClick={() => {
+            const more = hours < FULL_DAY_HOURS ? ` and its ${hours}h additional-hours prices` : "";
+            if (confirm(`Remove the ${hours}h tier${more} from every row of this card?`)) onRemoveTier(service, hours);
+          }}
+        >
+          <XIcon className="size-3.5" />
+        </Button>
+      ) : null}
+    </span>
+  );
+}
+
+/** Body types with their rate categories: rename, remove and add categories (editing). */
+function CategoriesTable() {
+  const { data, onRemoveRow, onRenameCategory, onAddRow, usage } = useContext(CardContext)!;
+  const catalog = vehicleCatalog(data);
+  const editing = Boolean(onRemoveRow);
+  return (
+    <Grid
+      head={["Body type", <span key="c" className="block text-left">Rate categories</span>]}
+      rowKeys={catalog.bodies.map((b) => b.key)}
+      rows={catalog.bodies.map((b) => [
+        b.label,
+        <div key="c" className="flex w-full flex-wrap items-center gap-2">
+          {b.baseRow ? (
+            <Badge variant="outline" title="Cars of this body type without a category use this row">
+              {b.categories.length ? "Standard (no category)" : "One rate (no categories)"}
+            </Badge>
+          ) : null}
+          {b.categories.map((c) => {
+            const inUse = usage?.rows[`${b.key}_${c.key}`] ?? 0;
+            const last = !b.baseRow && b.categories.length === 1;
+            return (
+              <Badge key={c.key} variant="secondary" className="gap-1 py-0.5 pr-1">
+                {c.label}
+                {onRenameCategory ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-5"
+                    aria-label={`Rename ${b.label} ${c.label}`}
+                    title="Rename"
+                    onClick={() => onRenameCategory(b.key, c.key)}
+                  >
+                    <PencilIcon className="size-3" />
+                  </Button>
+                ) : null}
+                {onRemoveRow ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-5 hover:text-destructive"
+                    aria-label={`Remove ${b.label} ${c.label}`}
+                    title={
+                      inUse
+                        ? `${inUse} vehicle(s) use this category. Change them at Fleet first.`
+                        : last
+                          ? `${b.label} needs at least one category`
+                          : "Remove"
+                    }
+                    disabled={inUse > 0 || last}
+                    onClick={() => {
+                      if (confirm(`Remove ${b.label} ${c.label} and its prices from this card?`)) onRemoveRow(b.key, c.key);
+                    }}
+                  >
+                    <XIcon className="size-3" />
+                  </Button>
+                ) : null}
+              </Badge>
+            );
+          })}
+          {editing && onAddRow ? (
+            <Button type="button" variant="ghost" size="sm" className="h-6 px-2" onClick={() => onAddRow(b.key)}>
+              <PlusIcon />
+              Category
+            </Button>
+          ) : null}
+        </div>,
+      ])}
+    />
   );
 }
 
@@ -170,7 +276,7 @@ export function RateCardTables(props: Props) {
       label={b.label}
       custom={b.custom}
       remove={
-        onRemoveRow
+        onRemoveRow && b.custom
           ? {
               inUse: usage?.bodies[b.key] ?? 0,
               what: "body type",
@@ -188,7 +294,7 @@ export function RateCardTables(props: Props) {
       label={r.label}
       custom={r.custom}
       remove={
-        onRemoveRow
+        onRemoveRow && (r.category || r.custom)
           ? {
               inUse: (r.category ? usage?.rows[r.key] : usage?.bodies[r.bodyType]) ?? 0,
               what: r.category ? "row" : "body type",
@@ -228,20 +334,22 @@ export function RateCardTables(props: Props) {
           />
         </Section>
 
-        <Section title="Self-Drive — daily rates">
-          <Grid
-            head={["Rate", "24h", "12h", "8h", "Add'l 8h", "Add'l 12h"]}
-            rowKeys={catalog.rows.map((r) => r.key)}
-            rows={catalog.rows.map((r) => [
-              rowLabel(r),
-              <V key="a" path={`selfDrive.daily.${r.key}.h24`} />,
-              <V key="b" path={`selfDrive.daily.${r.key}.h12`} />,
-              <V key="c" path={`selfDrive.daily.${r.key}.h8`} />,
-              <V key="d" path={`selfDrive.additionalHours.${r.key}.h8`} />,
-              <V key="e" path={`selfDrive.additionalHours.${r.key}.h12`} />,
-            ])}
-          />
-          <AddRowButton />
+        <Section
+          title="Body types and rate categories"
+          description="Each category is a price row in the daily-rate tables below: prices go by body type, category and hours. Renaming keeps the prices and the cars on it."
+        >
+          <CategoriesTable />
+        </Section>
+
+        <Section
+          title="Self-Drive — daily rates"
+          description="One price per hour tier; a rental takes the smallest tier that covers it. Tiers under 24h are also the additional-hours blocks after whole days."
+        >
+          <TierGrid service="selfDrive" table="daily" blockTable="additionalHours" blockSuffix="" rows={catalog.rows} rowLabel={rowLabel} />
+          <div className="flex flex-wrap gap-2">
+            <AddRowButton />
+            <AddButton label="Add hour tier" onClick={props.onAddTier ? () => props.onAddTier!("selfDrive") : undefined} />
+          </div>
         </Section>
 
         <Section title="Self-Drive — extras, promos and discounts">
@@ -272,21 +380,15 @@ export function RateCardTables(props: Props) {
           <AddButton label="Add fee" onClick={props.onAddFee ? () => props.onAddFee!("selfDrive") : undefined} />
         </Section>
 
-        <Section title="With Driver — daily rates (1–14 days)">
-          <Grid
-            head={["Rate", "24h", "12h", "10h", "8h", "Add'l 8h (car)", "Add'l 12h (car)"]}
-            rowKeys={catalog.rows.map((r) => r.key)}
-            rows={catalog.rows.map((r) => [
-              rowLabel(r),
-              <V key="a" path={`withDriver.daily.${r.key}.h24`} />,
-              <V key="b" path={`withDriver.daily.${r.key}.h12`} />,
-              <V key="c" path={`withDriver.daily.${r.key}.h10`} />,
-              <V key="d" path={`withDriver.daily.${r.key}.h8`} />,
-              <V key="e" path={`withDriver.additionalHoursCar.${r.key}.h8`} />,
-              <V key="f" path={`withDriver.additionalHoursCar.${r.key}.h12`} />,
-            ])}
-          />
-          <AddRowButton />
+        <Section
+          title="With Driver — daily rates (1–14 days)"
+          description="One price per hour tier; the first day's contract hours pick the smallest tier that covers them. Each tier also has a driver-fee row below."
+        >
+          <TierGrid service="withDriver" table="daily" blockTable="additionalHoursCar" blockSuffix=" (car)" rows={catalog.rows} rowLabel={rowLabel} />
+          <div className="flex flex-wrap gap-2">
+            <AddRowButton />
+            <AddButton label="Add hour tier" onClick={props.onAddTier ? () => props.onAddTier!("withDriver") : undefined} />
+          </div>
         </Section>
 
         <Section
@@ -323,7 +425,7 @@ export function RateCardTables(props: Props) {
 
         <Section
           title="With Driver — driver fee by one-way distance"
-          description="Above the last band, the last band applies. The 8h and 12h rows also price additional driver hours."
+          description="Above the last band, the last band applies. One row per With Driver hour tier; rows under 24h also price additional driver hours."
         >
           <Grid
             head={[
@@ -355,9 +457,10 @@ export function RateCardTables(props: Props) {
                 </span>
               )),
             ]}
-            rows={(["h8", "h10", "h12", "h24"] as const).map((t) => [
-              t.slice(1) + "h",
-              ...data.withDriver.driverFee[t].map((_, i) => <V key={i} path={`withDriver.driverFee.${t}[${i}]`} />),
+            rowKeys={hourTiersOf(data, "withDriver").map(tierKey)}
+            rows={hourTiersOf(data, "withDriver").map((h) => [
+              <TierHead key="t" service="withDriver" hours={h} label={`${h}h`} />,
+              ...data.withDriver.driverFee.bandMaxKm.map((_, i) => <V key={i} path={`withDriver.driverFee.${tierKey(h)}[${i}]`} />),
             ])}
           />
           <AddButton label="Add distance band" onClick={props.onAddBand} />
@@ -401,6 +504,42 @@ export function RateCardTables(props: Props) {
         </Section>
       </div>
     </CardContext.Provider>
+  );
+}
+
+/** Daily-rate table of a service: one column per hour tier (longest first), then one per additional-hours block. */
+function TierGrid({
+  service,
+  table,
+  blockTable,
+  blockSuffix,
+  rows,
+  rowLabel,
+}: {
+  service: TierService;
+  table: "daily";
+  blockTable: "additionalHours" | "additionalHoursCar";
+  blockSuffix: string;
+  rows: CatalogRow[];
+  rowLabel: (r: CatalogRow) => ReactNode;
+}) {
+  const { data } = useContext(CardContext)!;
+  const tiers = hourTiersOf(data, service).reverse();
+  const blocks = blockTiersOf(data, service);
+  return (
+    <Grid
+      head={[
+        "Rate",
+        ...tiers.map((h) => <TierHead key={`t${h}`} service={service} hours={h} label={`${h}h`} />),
+        ...blocks.map((h) => <span key={`b${h}`}>{`Add'l ${h}h${blockSuffix}`}</span>),
+      ]}
+      rowKeys={rows.map((r) => r.key)}
+      rows={rows.map((r) => [
+        rowLabel(r),
+        ...tiers.map((h) => <V key={`t${h}`} path={`${service}.${table}.${r.key}.${tierKey(h)}`} />),
+        ...blocks.map((h) => <V key={`b${h}`} path={`${service}.${blockTable}.${r.key}.${tierKey(h)}`} />),
+      ])}
+    />
   );
 }
 

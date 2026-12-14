@@ -18,6 +18,7 @@ import {
   PricingInputError,
   RATE_KEYS,
   defaultFuelType,
+  type BuiltInBodyType,
   type FuelType,
 } from "./types";
 
@@ -38,14 +39,27 @@ export const customCategorySchema = z.object({
   label: rowLabel,
 });
 
+/** A built-in category renamed or removed on a card (its key stays). */
+export const categoryEditSchema = z.object({
+  bodyType: rowKey,
+  key: rowKey,
+  /** New name; missing = the built-in name. */
+  label: rowLabel.optional(),
+  /** Removed from this card: no rate row. */
+  removed: z.boolean().optional(),
+});
+
 /** Vehicle rows added on a card. Missing on cards saved before rows could be added. */
 export const customVehiclesSchema = z.object({
   bodyTypes: z.array(customBodyTypeSchema).max(30),
   categories: z.array(customCategorySchema).max(60),
+  /** Built-in categories renamed or removed on this card. Missing = none. */
+  categoryEdits: z.array(categoryEditSchema).max(30).optional(),
 });
 
 export type CustomBodyType = z.infer<typeof customBodyTypeSchema>;
 export type CustomCategory = z.infer<typeof customCategorySchema>;
+export type CategoryEdit = z.infer<typeof categoryEditSchema>;
 export type CustomVehicles = z.infer<typeof customVehiclesSchema>;
 
 export type CatalogCategory = { key: string; label: string; custom: boolean };
@@ -92,6 +106,11 @@ export function vehicleCatalog(source?: CatalogSource): VehicleCatalog {
   const custom = source?.customVehicles ?? { bodyTypes: [], categories: [] };
   const customCats = (body: string): CatalogCategory[] =>
     custom.categories.filter((c) => c.bodyType === body).map((c) => ({ key: c.key, label: c.label, custom: true }));
+  const editOf = (body: string, key: string) => custom.categoryEdits?.find((e) => e.bodyType === body && e.key === key);
+  const builtInCats = (body: BuiltInBodyType): CatalogCategory[] =>
+    BODY_CATEGORIES[body]
+      .filter((c) => !editOf(body, c)?.removed)
+      .map((c) => ({ key: c, label: editOf(body, c)?.label ?? CATEGORY_LABELS[c], custom: false }));
 
   const bodies: CatalogBody[] = [
     ...BODY_TYPES.map((b) => ({
@@ -99,7 +118,7 @@ export function vehicleCatalog(source?: CatalogSource): VehicleCatalog {
       label: BODY_TYPE_LABELS[b],
       defaultFuel: defaultFuelType(b),
       custom: false,
-      categories: [...BODY_CATEGORIES[b].map((c) => ({ key: c, label: CATEGORY_LABELS[c], custom: false })), ...customCats(b)],
+      categories: [...builtInCats(b), ...customCats(b)],
       baseRow: BODY_CATEGORIES[b].length === 0,
     })),
     ...custom.bodyTypes.map((b) => ({
@@ -125,8 +144,9 @@ export function vehicleCatalog(source?: CatalogSource): VehicleCatalog {
   const bodyOf = (k: string) => k.split("_")[0];
   RATE_KEYS.forEach((k, i) => {
     const body = byKey.get(bodyOf(k))!;
-    const cat = k.includes("_") ? body.categories.find((c) => c.key === k.split("_")[1])! : null;
-    rows.push(row(body, cat, false));
+    const cat = k.includes("_") ? body.categories.find((c) => c.key === k.split("_")[1] && !c.custom) : null;
+    // A built-in category removed on this card has no row.
+    if (cat !== undefined) rows.push(row(body, cat, false));
     const lastOfBody = !RATE_KEYS.slice(i + 1).some((n) => bodyOf(n) === body.key);
     if (lastOfBody) for (const c of body.categories.filter((c) => c.custom)) rows.push(row(body, c, true));
   });
@@ -203,21 +223,63 @@ export function customVehicleIssues(custom: CustomVehicles): { path: (string | n
     keys.add(b.key);
     labels.add(b.label.toLowerCase());
   });
+  const edits = custom.categoryEdits ?? [];
+  const editOf = (body: string, key: string) => edits.find((e) => e.bodyType === body && e.key === key);
+  const edited = new Set<string>();
+  edits.forEach((e, i) => {
+    const known =
+      builtIn.has(e.bodyType) && (BODY_CATEGORIES[e.bodyType as BuiltInBodyType] as readonly string[]).includes(e.key);
+    if (!known || edited.has(rowKeyOf(e.bodyType, e.key))) {
+      issues.push({ path: ["customVehicles", "categoryEdits", i, "key"], message: "Not a built-in category" });
+    }
+    edited.add(rowKeyOf(e.bodyType, e.key));
+  });
+
+  // Category keys and names are unique per body type: renamed built-ins count, removed ones do not.
   const seen = new Map<string, Set<string>>();
+  const namesOf = (body: string): Set<string> => {
+    let set = seen.get(body);
+    if (!set) {
+      set = new Set();
+      if (builtIn.has(body)) {
+        for (const k of BODY_CATEGORIES[body as BuiltInBodyType]) {
+          const edit = editOf(body, k);
+          if (edit?.removed) continue;
+          const name = (edit?.label ?? CATEGORY_LABELS[k]).toLowerCase();
+          if (set.has(name)) {
+            issues.push({
+              path: ["customVehicles", "categoryEdits", edits.indexOf(edit!), "label"],
+              message: "This body type already has that category",
+            });
+          }
+          set.add(k);
+          set.add(name);
+        }
+      }
+      seen.set(body, set);
+    }
+    return set;
+  };
+  for (const b of BODY_TYPES) namesOf(b);
   custom.categories.forEach((c, i) => {
     if (!keys.has(c.bodyType)) {
       issues.push({ path: ["customVehicles", "categories", i, "bodyType"], message: "Unknown body type" });
       return;
     }
-    const builtInCats = builtIn.has(c.bodyType) ? BODY_CATEGORIES[c.bodyType as (typeof BODY_TYPES)[number]] : [];
-    const set = seen.get(c.bodyType) ?? new Set(builtInCats.flatMap((k) => [k, CATEGORY_LABELS[k].toLowerCase()]));
+    const set = namesOf(c.bodyType);
     if (set.has(c.key) || set.has(c.label.toLowerCase())) {
       issues.push({ path: ["customVehicles", "categories", i, "label"], message: "This body type already has that category" });
     }
     set.add(c.key);
     set.add(c.label.toLowerCase());
-    seen.set(c.bodyType, set);
   });
+
+  // A body type without a no-category row keeps at least one category.
+  for (const body of vehicleCatalog({ customVehicles: custom }).bodies) {
+    if (!body.baseRow && body.categories.length === 0) {
+      issues.push({ path: ["customVehicles", "categoryEdits"], message: `${body.label} needs at least one category` });
+    }
+  }
   return issues;
 }
 

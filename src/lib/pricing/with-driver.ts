@@ -15,10 +15,11 @@ import {
 } from "./common";
 import { withDriverInputSchema, type WithDriverInput, type WithDriverParsed } from "./inputs";
 import { applyBps, ceilTo, mulDiv, remarkNumber, remarkPesos } from "./math";
-import type { RateCardData } from "./rate-card";
+import { driverFeeRow, type RateCardData } from "./rate-card";
 import { rewardsLines, type RewardsRedemption } from "./rewards";
 import { addOnLines } from "./add-ons";
 import { bodyTypeLabel, rateKeyFor, vehicleCatalog } from "./catalog";
+import { blockTiersOf, DEFAULT_HOUR_TIERS, hourTiersOf, tierCovering, tierKey } from "./hour-tiers";
 import {
   PricingInputError,
   SERVICE_AREA_LABELS,
@@ -26,10 +27,12 @@ import {
   type PricingContext,
 } from "./types";
 
-export const WD_HOURS_TIERS = [8, 10, 12, 24] as const;
+/** Tiers of cards that do not list their own (hour-tiers.ts). */
+export const WD_HOURS_TIERS = DEFAULT_HOUR_TIERS.withDriver;
 /** Expanded withholding tax the client deducts when the toggle is on (2%). */
 export const WITHHOLDING_TAX_BPS = 200;
-export type WdHoursTier = (typeof WD_HOURS_TIERS)[number];
+/** Hours of a With Driver tier on the card (8, 10, 12, 24 by default). */
+export type WdHoursTier = number;
 
 const MINUTE_MS = 60_000;
 
@@ -71,9 +74,9 @@ export type WithDriverResult = {
   warnings: string[];
 };
 
-/** Smallest tier ≥ contract hours (fix B8). */
-export function hoursTierFor(contractMinutes: number): WdHoursTier {
-  const tier = WD_HOURS_TIERS.find((h) => h * 60 >= contractMinutes);
+/** Smallest of the card's tiers ≥ contract hours (fix B8). */
+export function hoursTierFor(contractMinutes: number, tiers: readonly number[] = WD_HOURS_TIERS): WdHoursTier {
+  const tier = tierCovering(tiers, contractMinutes);
   if (!tier) throw new PricingInputError("Contract is longer than 24 hours for one day; split it into days.");
   return tier;
 }
@@ -124,8 +127,11 @@ export function priceWithDriver(
   const end = new Date(input.endAt);
   const contractMinutes = Math.round((end.getTime() - start.getTime()) / MINUTE_MS);
   if (contractMinutes <= 0) throw new PricingInputError("End time must be after start time.");
-  const hoursTier = hoursTierFor(contractMinutes);
-  const tier = `h${hoursTier}` as const;
+  const hoursTier = hoursTierFor(contractMinutes, hourTiersOf(card, "withDriver"));
+  const tier = tierKey(hoursTier);
+  if (input.additionalHoursBlock && !blockTiersOf(card, "withDriver").includes(input.additionalHoursBlock)) {
+    throw new PricingInputError(`The rate card has no ${input.additionalHoursBlock}h additional-hours block.`);
+  }
 
   const isTransfer = input.package !== "round_trip";
   const billingDays = isTransfer ? 1 : input.days;
@@ -152,7 +158,7 @@ export function priceWithDriver(
 
   // 2. Additional hours (car)
   if (input.additionalHoursBlock) {
-    const amount = wd.additionalHoursCar[key][`h${input.additionalHoursBlock}`];
+    const amount = wd.additionalHoursCar[key][tierKey(input.additionalHoursBlock)];
     lines.push(
       line("additional_hours", `Additional hours (${input.additionalHoursBlock}h)`, amount, `${input.additionalHoursBlock}h block = ${remarkPesos(amount)}`),
     );
@@ -178,7 +184,7 @@ export function priceWithDriver(
     baseFee = wd.workingHourFee;
     feeBasis = "working hour";
   } else {
-    baseFee = wd.driverFee[tier][band];
+    baseFee = driverFeeRow(card, hoursTier)[band];
     feeBasis = `${hoursTier}h, ${bandLabel(card, band)}`;
   }
   const fee = isHoliday ? baseFee * wd.holidayMultiplier : baseFee;
@@ -203,7 +209,7 @@ export function priceWithDriver(
 
   // 6. Additional hours (driver), same band
   if (input.additionalHoursBlock) {
-    const amount = wd.driverFee[`h${input.additionalHoursBlock}`][band];
+    const amount = driverFeeRow(card, input.additionalHoursBlock)[band];
     lines.push(
       line("additional_hours_driver", `Additional hours, driver (${input.additionalHoursBlock}h)`, amount, bandLabel(card, band)),
     );

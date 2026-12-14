@@ -5,6 +5,7 @@
  */
 import {
   findBody,
+  hourTiersOf,
   otSlotFor,
   priceSelfDrive,
   priceWithDriver,
@@ -62,7 +63,7 @@ export type PricedQuote = {
   bodyType: BodyType;
   category: Category | null;
   /** Self-Drive schedule actually priced (auto or manual). */
-  schedule: { days: number; hoursTier: number; additionalHoursBlock: 8 | 12 | null; otSlot: OtSlot } | null;
+  schedule: { days: number; hoursTier: number; additionalHoursBlock: number | null; otSlot: OtSlot } | null;
   clientIsRepeat: boolean;
   /** Self-Drive rental total; With Driver grand total. Stored as `total_centavos`. */
   total: number;
@@ -107,7 +108,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
   if (form.service === "self_drive") {
     const startAt = manilaToUtc(form.startDate, form.startTime);
     const endAt = manilaToUtc(form.endDate, form.endTime);
-    const auto = selfDriveSchedule(startAt, endAt);
+    const auto = selfDriveSchedule(startAt, endAt, hourTiersOf(ctx.card, "selfDrive"));
     const sched =
       form.scheduleMode === "auto"
         ? auto

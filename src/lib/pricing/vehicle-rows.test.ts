@@ -13,7 +13,7 @@ import { rateCardDataSchema, type RateCardData } from "./rate-card";
 import { priceSelfDrive } from "./self-drive";
 import { priceWithDriver } from "./with-driver";
 import { PricingInputError } from "./types";
-import { addVehicleRow, removeVehicleRow, type NewVehicleRow } from "./vehicle-rows";
+import { addVehicleRow, removeVehicleRow, renameCategory, type NewVehicleRow } from "./vehicle-rows";
 
 const card = () => structuredClone(EXPECTED_RATE_CARD_V1);
 
@@ -160,8 +160,80 @@ describe("addVehicleRow / removeVehicleRow", () => {
     if ("error" in gone) throw new Error(gone.error);
     expect(rateCardDataSchema.parse(gone.data)).toEqual(rateCardDataSchema.parse({ ...card(), customVehicles: { bodyTypes: [], categories: [] } }));
 
-    expect(removeVehicleRow(card(), "sedan", "primo")).toEqual({ error: "Built-in rows cannot be removed." });
     expect(removeVehicleRow(card(), "van", null)).toEqual({ error: "Built-in body types cannot be removed." });
+  });
+
+  it("removes a built-in category, keeps one per body type, and adding it back restores it", () => {
+    const r = removeVehicleRow(card(), "sedan", "primo");
+    if ("error" in r) throw new Error(r.error);
+    expect(r.data.customVehicles?.categoryEdits).toEqual([{ bodyType: "sedan", key: "primo", removed: true }]);
+    expect(r.data.selfDrive.daily.sedan_primo).toBeUndefined();
+    expect(r.data.withDriver.additionalHoursCar.sedan_primo).toBeUndefined();
+    expect(rateCardDataSchema.safeParse(r.data).success).toBe(true);
+    const cat = vehicleCatalog(r.data);
+    expect(cat.rows.filter((x) => x.bodyType === "sedan").map((x) => x.key)).toEqual(["sedan_budgetmile", "sedan_premium"]);
+    expect(() => rateKeyFor("sedan", "primo", r.data)).toThrow(PricingInputError);
+    expect(vehicleRowIssue(cat, "sedan", "primo")).toMatchObject({ field: "category" });
+
+    // MPV has two categories: the last one stays.
+    const one = removeVehicleRow(card(), "mpv", "primo");
+    if ("error" in one) throw new Error(one.error);
+    expect(removeVehicleRow(one.data, "mpv", "budgetmile")).toEqual({ error: "MPV needs at least one category. Add another first." });
+
+    const back = add(r.data, { kind: "category", bodyType: "sedan", label: "Primo", copyFrom: "sedan_premium" });
+    expect(back.customVehicles?.categoryEdits).toBeUndefined();
+    expect(back.customVehicles?.categories).toEqual([]);
+    expect(back.selfDrive.daily.sedan_primo).toEqual(back.selfDrive.daily.sedan_premium);
+    expect(vehicleCatalog(back).rows.filter((x) => x.bodyType === "sedan").map((x) => x.key)).toEqual([
+      "sedan_budgetmile",
+      "sedan_primo",
+      "sedan_premium",
+    ]);
+  });
+
+  it("renames built-in and added categories; keys and prices stay", () => {
+    const r = renameCategory(card(), "sedan", "primo", "  Primo  Plus ");
+    if ("error" in r) throw new Error(r.error);
+    expect(r.data.customVehicles?.categoryEdits).toEqual([{ bodyType: "sedan", key: "primo", label: "Primo Plus" }]);
+    expect(vehicleRowLabel(vehicleCatalog(r.data), "sedan", "primo")).toBe("Sedan Primo Plus");
+    expect(r.data.selfDrive.daily.sedan_primo).toEqual(card().selfDrive.daily.sedan_primo);
+    expect(rateCardDataSchema.safeParse(r.data).success).toBe(true);
+
+    // Back to the built-in name clears the edit.
+    const back = renameCategory(r.data, "sedan", "primo", "Primo");
+    if ("error" in back) throw new Error(back.error);
+    expect(back.data.customVehicles?.categoryEdits).toBeUndefined();
+
+    expect(renameCategory(card(), "sedan", "primo", "premium")).toEqual({ error: 'Sedan already has a "premium" category.' });
+    expect(renameCategory(card(), "sedan", "primo", " ")).toEqual({ error: "Enter a name." });
+
+    const added = add(card(), { kind: "category", bodyType: "van", label: "Premium", copyFrom: "van" });
+    const renamed = renameCategory(added, "van", "premium", "Luxury");
+    if ("error" in renamed) throw new Error(renamed.error);
+    expect(renamed.data.customVehicles?.categories).toEqual([{ bodyType: "van", key: "premium", label: "Luxury" }]);
+  });
+
+  it("the schema refuses edits of unknown categories and a categorised body type left with none", () => {
+    const bad = { ...card(), customVehicles: { bodyTypes: [], categories: [], categoryEdits: [{ bodyType: "van", key: "primo", removed: true }] } };
+    expect(rateCardDataSchema.safeParse(bad).error?.issues.map((i) => i.message)).toContain("Not a built-in category");
+    const none = structuredClone(card()) as RateCardData;
+    none.customVehicles = {
+      bodyTypes: [],
+      categories: [],
+      categoryEdits: [
+        { bodyType: "suv", key: "budgetmile", removed: true },
+        { bodyType: "suv", key: "primo", removed: true },
+      ],
+    };
+    for (const t of ["daily", "additionalHours"] as const) {
+      delete none.selfDrive[t].suv_budgetmile;
+      delete none.selfDrive[t].suv_primo;
+    }
+    delete none.withDriver.daily.suv_budgetmile;
+    delete none.withDriver.daily.suv_primo;
+    delete none.withDriver.additionalHoursCar.suv_budgetmile;
+    delete none.withDriver.additionalHoursCar.suv_primo;
+    expect(rateCardDataSchema.safeParse(none).error?.issues.map((i) => i.message)).toContain("SUV needs at least one category");
   });
 
   it("the schema refuses rows the card does not list and lists without rows", () => {

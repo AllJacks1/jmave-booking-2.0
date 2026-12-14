@@ -12,10 +12,10 @@
  */
 import { z } from "zod";
 import { humanizeKey, ROW_KEY_RE, slugKey } from "./catalog";
+import { hourTiersOf, tierKey } from "./hour-tiers";
 import type { RateCardData } from "./rate-card";
 import type { PriceLine } from "./types";
 
-const DRIVER_FEE_TIERS = ["h8", "h10", "h12", "h24"] as const;
 export const MAX_ADD_ONS = 20;
 export const MAX_DRIVER_BANDS = 20;
 
@@ -94,7 +94,7 @@ export function addDriverBand(data: RateCardData, maxKm: number): { data: RateCa
   const f = next.withDriver.driverFee;
   const added = fee.bandMaxKm.map((_, i) => isAddedBand(data, i));
   f.bandMaxKm.splice(index, 0, maxKm);
-  for (const t of DRIVER_FEE_TIERS) f[t].splice(index, 0, null as unknown as number);
+  for (const h of hourTiersOf(data, "withDriver")) (f[tierKey(h)] as number[]).splice(index, 0, null as unknown as number);
   added.splice(index, 0, true);
   f.addedBands = added;
   return { data: next, index };
@@ -106,7 +106,7 @@ export function removeDriverBand(data: RateCardData, index: number): { data: Rat
   const next = structuredClone(data);
   const f = next.withDriver.driverFee;
   f.bandMaxKm.splice(index, 1);
-  for (const t of DRIVER_FEE_TIERS) f[t].splice(index, 1);
+  for (const h of hourTiersOf(data, "withDriver")) (f[tierKey(h)] as number[]).splice(index, 1);
   f.addedBands = (f.addedBands ?? []).filter((_, i) => i !== index);
   if (!f.addedBands.some(Boolean)) delete f.addedBands;
   return { data: next };

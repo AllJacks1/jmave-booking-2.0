@@ -57,9 +57,10 @@ export const quoteFormSchema = z.object({
 
   // Self-Drive
   scheduleMode: z.enum(["auto", "manual"]).default("auto"),
-  hoursTier: z.union([z.literal(8), z.literal(12), z.literal(24)]).default(24),
+  /** Manual schedule: one of the active card's Self-Drive hour tiers. */
+  hoursTier: z.number().int().min(1).max(24).default(24),
   days: z.number().int().min(1, "At least 1 day").max(365).default(1),
-  additionalHoursBlock: z.union([z.literal(8), z.literal(12)]).nullable().default(null),
+  additionalHoursBlock: z.number().int().min(1).max(23).nullable().default(null),
   extensionHours: z.number().int().min(0).max(240).default(0),
   otPremiumSlot: z.enum(["auto", ...OT_SLOTS]).default("auto"),
   beyondOperatingHours: z.boolean().default(false),
@@ -86,7 +87,7 @@ export const quoteFormSchema = z.object({
   // With Driver
   wdDays: z.number().int().min(1, "At least 1 day").max(365).default(1),
   pricingBasis: z.enum(PRICING_BASES).default("all_in"),
-  wdAdditionalHoursBlock: z.union([z.literal(8), z.literal(12)]).nullable().default(null),
+  wdAdditionalHoursBlock: z.number().int().min(1).max(23).nullable().default(null),
   package: z.enum(WD_PACKAGES).default("round_trip"),
   drivingTerm: z.enum(DRIVING_TERMS).default("back_and_forth"),
   driverRateMode: z.enum(DRIVER_RATE_MODES).default("contract_rate"),
