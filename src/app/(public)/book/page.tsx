@@ -34,20 +34,37 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
 
   if (embed) return <main className="p-3 sm:p-4">{wizard}</main>;
   return (
-    <div className="flex min-h-svh flex-col bg-muted/30">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex h-14 w-full max-w-2xl items-center px-4">
-          <span className="text-lg font-bold text-primary">{business.name}</span>
-          <a href={`tel:${b.mobile}`} className="ml-auto text-sm font-medium text-primary">
+    <div className="flex min-h-svh flex-col">
+      <header className="border-b border-border">
+        <div className="mx-auto flex h-20 w-full max-w-5xl items-center gap-3 px-4">
+          <a href="https://www.jmavecars.com/" className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static brand mark */}
+            <img src="/brand/jmave-pin.png" alt="" width={34} height={42} className="h-10 w-auto" />
+            <span className="flex flex-col leading-none">
+              <span className="text-xl font-bold tracking-wide uppercase">J-Mave Cars</span>
+              <span className="mt-1 text-[0.7rem] text-muted-foreground">Convenience &amp; Quality Combined</span>
+            </span>
+          </a>
+          <a href={`tel:${b.mobile}`} className="ml-auto text-sm font-semibold text-primary hover:underline">
             {business.mobile}
           </a>
         </div>
       </header>
-      <main className="flex-1 px-4 py-6">{wizard}</main>
-      <footer className="border-t bg-background">
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 py-6 sm:flex-row sm:justify-between">
-          <ContactList business={business} />
-          <a href="/book/privacy" className="text-sm text-muted-foreground underline">
+      <section className="border-b border-border bg-[radial-gradient(ellipse_at_top,rgb(220_165_74/0.16),transparent_65%)]">
+        <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-3 px-4 pt-12 pb-10 text-center">
+          <p className="jm-eyebrow">Your trusted car rental</p>
+          <p className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Explore Davao with J-Mave Cars</p>
+          <p className="max-w-md text-muted-foreground">Self-Drive and With Driver car rental in Davao City. See prices for your dates in a minute.</p>
+        </div>
+      </section>
+      <main className="flex-1 px-4 py-10">{wizard}</main>
+      <footer className="border-t border-border bg-card">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-8 sm:flex-row sm:justify-between">
+          <div className="flex flex-col gap-3">
+            <p className="jm-eyebrow">Contact us</p>
+            <ContactList business={business} />
+          </div>
+          <a href="/book/privacy" className="text-sm text-muted-foreground underline sm:self-end">
             Privacy notice
           </a>
         </div>

@@ -285,7 +285,14 @@ export function BookingWizard({
               <ArrowLeftIcon /> Back
             </Button>
           ) : null}
-          <p className="ml-auto text-sm text-muted-foreground">Step {stepNo} of 5</p>
+          <div className="ml-auto flex items-center gap-3">
+            <div className="flex gap-1" aria-hidden>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <span key={n} className={`h-1 w-6 rounded-full ${n <= stepNo ? "bg-primary" : "bg-border"}`} />
+              ))}
+            </div>
+            <p className="text-sm text-muted-foreground">Step {stepNo} of 5</p>
+          </div>
         </div>
       ) : null}
 
@@ -297,7 +304,8 @@ export function BookingWizard({
 
       {step === "service" ? (
         <section className="flex flex-col gap-4">
-          <h1 className="text-2xl font-bold tracking-tight">Book a car</h1>
+          <p className="jm-eyebrow">Get a free quote today</p>
+          <h1 className="text-3xl font-semibold tracking-tight">Book a car</h1>
           <p className="text-muted-foreground">Check available cars and prices for your dates, then send us a booking request.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {(
@@ -313,9 +321,11 @@ export function BookingWizard({
                   searchForm.setValue("service", value);
                   go("when");
                 }}
-                className="flex min-h-28 flex-col items-start gap-1 rounded-xl border bg-card p-4 text-left shadow-xs transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="flex min-h-36 flex-col items-start gap-1.5 rounded-xl border bg-card p-5 text-left transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
               >
-                <Icon className="size-6 text-primary" aria-hidden />
+                <span className="mb-1 flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <Icon className="size-5" aria-hidden />
+                </span>
                 <span className="text-lg font-semibold">{title}</span>
                 <span className="text-sm text-muted-foreground">{text}</span>
               </button>
@@ -326,7 +336,7 @@ export function BookingWizard({
 
       {step === "when" ? (
         <form onSubmit={(e) => void searchForm.handleSubmit(findCars)(e)} noValidate className="flex flex-col gap-4">
-          <h2 className="text-xl font-semibold">{service === "self_drive" ? "When do you need the car?" : "When is your trip?"}</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">{service === "self_drive" ? "When do you need the car?" : "When is your trip?"}</h2>
           <FieldGroup className="grid gap-4 sm:grid-cols-2">
             <PField control={searchForm.control} name="startDate" label={service === "self_drive" ? "Pick-up date" : "Trip date"} type="date" min={today} />
             <PSelect control={searchForm.control} name="startTime" label={service === "self_drive" ? "Pick-up time" : "Start time"} options={TIME_OPTIONS} />
@@ -377,7 +387,7 @@ export function BookingWizard({
 
       {step === "cars" && options && !pickedBody ? (
         <section className="flex flex-col gap-4">
-          <h2 className="text-xl font-semibold">Choose a car type</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Choose a car type</h2>
           <WhenSummary search={search} />
           {bodies.length === 0 ? (
             <Alert>
@@ -393,9 +403,9 @@ export function BookingWizard({
                     type="button"
                     data-testid="type-option"
                     onClick={() => pickBody(b.bodyKey)}
-                    className="flex w-full items-center gap-3 rounded-xl border bg-card p-4 text-left shadow-xs transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    className="flex w-full items-center gap-4 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                   >
-                    <CarIcon className="size-8 shrink-0 text-primary" aria-hidden />
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><CarIcon className="size-5" aria-hidden /></span>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="font-semibold">{b.label}</span>
                       <span className="text-sm text-muted-foreground">
@@ -406,7 +416,7 @@ export function BookingWizard({
                     </span>
                     <span className="flex flex-col items-end">
                       <span className="text-xs text-muted-foreground">{b.count > 1 ? "from" : "for your dates"}</span>
-                      <span className="text-lg font-bold" data-testid="type-price">
+                      <span className="text-lg font-bold text-primary" data-testid="type-price">
                         {fmt(b.from)}
                       </span>
                     </span>
@@ -421,7 +431,7 @@ export function BookingWizard({
 
       {step === "cars" && options && pickedBody ? (
         <section className="flex flex-col gap-4">
-          <h2 className="text-xl font-semibold">{options.find((o) => o.bodyKey === pickedBody)?.bodyType ?? "Car"}: choose a category</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">{options.find((o) => o.bodyKey === pickedBody)?.bodyType ?? "Car"}: choose a category</h2>
           <WhenSummary search={search} />
           <ul className="flex flex-col gap-3" data-testid="car-list">
             {options
@@ -432,15 +442,15 @@ export function BookingWizard({
                     type="button"
                     data-testid="car-option"
                     onClick={() => pickOption(o.key)}
-                    className="flex w-full items-center gap-3 rounded-xl border bg-card p-4 text-left shadow-xs transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    className="flex w-full items-center gap-4 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                   >
-                    <CarIcon className="size-8 shrink-0 text-primary" aria-hidden />
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><CarIcon className="size-5" aria-hidden /></span>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="font-semibold">{o.category ?? o.bodyType}</span>
                       <span className="text-sm text-muted-foreground">{optionFacts(o)}</span>
                     </span>
                     <span className="flex flex-col items-end">
-                      <span className="text-lg font-bold" data-testid="car-price">
+                      <span className="text-lg font-bold text-primary" data-testid="car-price">
                         {fmt(o.total)}
                       </span>
                       <span className="text-xs text-muted-foreground">for your dates</span>
@@ -457,7 +467,7 @@ export function BookingWizard({
 
       {step === "details" && car ? (
         <form onSubmit={(e) => void detailsForm.handleSubmit((d) => loadSummary(d, payment))(e)} noValidate className="flex flex-col gap-4">
-          <h2 className="text-xl font-semibold">Your details</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Your details</h2>
           <p className="text-sm text-muted-foreground">
             {car.name} · {fmt(car.total)} · we assign the exact car when we confirm
           </p>
@@ -542,7 +552,7 @@ export function BookingWizard({
 
       {step === "summary" && detail && details ? (
         <section className="flex flex-col gap-4" data-testid="summary">
-          <h2 className="text-xl font-semibold">Review and send</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Review and send</h2>
           <div className="rounded-xl border bg-card p-4">
             <p className="font-semibold">{detail.name}</p>
             <p className="text-sm text-muted-foreground">

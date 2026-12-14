@@ -52,6 +52,8 @@ export function Turnstile({ siteKey, onToken }: { siteKey: string; onToken: (tok
         if (cancelled || !el.current || !window.turnstile) return;
         id = window.turnstile.render(el.current, {
           sitekey: siteKey,
+          // The booking page is always dark (website look).
+          theme: "dark",
           callback: (t: string) => cb.current(t),
           "expired-callback": () => cb.current(""),
           "error-callback": () => cb.current(""),
