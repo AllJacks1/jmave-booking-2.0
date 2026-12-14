@@ -18,7 +18,7 @@ import {
   type BoardInput,
   type BoardVehicle,
 } from "@/lib/movements";
-import { bodyOrder } from "@/lib/pricing/catalog";
+import { bodyOrder, vehicleRowLabel } from "@/lib/pricing/catalog";
 import { activeCatalog } from "@/lib/rates/service";
 import { rosterForDay } from "@/lib/roster/service";
 import type { DateKey } from "@/lib/time";
@@ -161,12 +161,57 @@ export async function boardInput(date: DateKey, now = new Date()): Promise<Board
 }
 
 /** Everything `/board` shows for a day. */
+export type UnassignedPending = {
+  id: string;
+  number: string;
+  clientName: string | null;
+  /** Booked type + category ("Sedan Primo"). */
+  typeLabel: string | null;
+  startAt: Date;
+  endAt: Date;
+};
+
+/**
+ * Pending reservations with no car yet that touch the board's range (the day
+ * + look-ahead). The car is assigned when the booking is confirmed.
+ */
+export async function unassignedPending(date: DateKey): Promise<UnassignedPending[]> {
+  const { from, to } = boardRange(date);
+  const [rows, catalog] = await Promise.all([
+    db
+      .select({
+        id: bookings.id,
+        number: bookings.number,
+        clientName: clients.fullName,
+        bookedName: bookings.clientName,
+        bodyType: bookings.bodyType,
+        category: bookings.category,
+        startAt: bookings.startAt,
+        endAt: bookings.endAt,
+      })
+      .from(bookings)
+      .leftJoin(clients, eq(clients.id, bookings.clientId))
+      .where(and(isNull(bookings.vehicleId), eq(bookings.status, "pending_reservation"), lt(bookings.startAt, to), gt(bookings.endAt, from)))
+      .orderBy(asc(bookings.startAt)),
+    activeCatalog(),
+  ]);
+  return rows.map((r) => ({
+    id: r.id,
+    number: r.number,
+    clientName: r.clientName ?? r.bookedName,
+    typeLabel: r.bodyType ? vehicleRowLabel(catalog, r.bodyType, r.category) : null,
+    startAt: r.startAt,
+    endAt: r.endAt,
+  }));
+}
+
 export async function boardData(date: DateKey, now = new Date()) {
-  const [input, roster] = await Promise.all([boardInput(date, now), rosterForDay(date)]);
+  const [input, roster, unassigned] = await Promise.all([boardInput(date, now), rosterForDay(date), unassignedPending(date)]);
   return {
     day: deriveBoardDay(input, date),
     lookAhead: deriveLookAhead(input, date),
     roster,
+    unassigned,
     asOf: now,
   };
 }

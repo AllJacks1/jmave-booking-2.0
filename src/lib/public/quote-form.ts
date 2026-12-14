@@ -71,10 +71,13 @@ function stripPlate(name: string, plate: string | null): string {
 
 export type FormPurpose = "public_price" | "draft";
 
-/** Public search (+ details) for one vehicle → a full quotation form. */
+/**
+ * Public search (+ details) for one car type + category → a full quotation form.
+ * The form names no car (`vehicleId: null`): staff assign one when they confirm the booking.
+ */
 export function publicQuoteForm(
   search: Search,
-  vehicle: Pick<PublicVehicleRow, "id" | "bodyType" | "category">,
+  vehicle: Pick<PublicVehicleRow, "bodyType" | "category">,
   fuelPrices: QuoteForm["fuelPrices"],
   purpose: FormPurpose,
   extra: { clientId?: string | null; details?: Details | null; reference?: string | null; catalog?: VehicleCatalog } = {},
@@ -89,7 +92,7 @@ export function publicQuoteForm(
     clientId: extra.clientId ?? null,
     clientName: d?.fullName ?? "",
     repeat: purpose === "public_price" ? "repeat" : "auto",
-    vehicleId: vehicle.id,
+    vehicleId: null,
     bodyType: vehicle.bodyType ?? "sedan",
     category,
     startDate: search.startDate,

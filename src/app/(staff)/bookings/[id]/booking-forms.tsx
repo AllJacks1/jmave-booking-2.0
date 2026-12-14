@@ -14,6 +14,9 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ActionFailure } from "@/lib/actions";
 import { ID_TYPES, SOURCE_CHANNEL_LABELS, SOURCE_CHANNELS, type IdType, type SourceChannel } from "@/lib/bookings/constants";
 import type { Availability } from "@/lib/bookings/format";
+import type { CarChoice } from "@/lib/bookings/queries";
+import type { TypeAvailability } from "@/lib/bookings/type-availability-format";
+import { TypeAvailabilityNote } from "@/components/bookings/type-availability-note";
 import type { Service } from "@/lib/pricing/types";
 import { manilaToUtc } from "@/lib/time";
 import { assignDriverAction, availabilityCheckAction, updateDetailsAction, updateScheduleAction } from "../actions";
@@ -34,14 +37,27 @@ type Schedule = { vehicleId: string; startDate: string; startTime: string; endDa
 export function ScheduleForm({
   id,
   editable,
-  vehicles,
+  carChoices,
+  canAssignOtherType,
+  typeLabel,
+  typeAvailability,
+  mismatchReason: savedMismatch,
+  pending,
   initial,
   vehicleLabel,
   holdText,
 }: {
   id: string;
   editable: boolean;
-  vehicles: { id: string; label: string }[];
+  carChoices: CarChoice[];
+  canAssignOtherType: boolean;
+  /** Booked type + category ("Sedan Primo"). */
+  typeLabel: string | null;
+  typeAvailability: TypeAvailability | null;
+  /** Reason stored when the assigned car is another type. */
+  mismatchReason: string | null;
+  /** Pending reservation: the car may stay unassigned until confirm. */
+  pending: boolean;
   initial: Schedule;
   vehicleLabel: string | null;
   holdText: string | null;
@@ -50,6 +66,11 @@ export function ScheduleForm({
   const [s, setS] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [availability, setAvailability] = useState<Availability | null>(null);
+  const [mismatchReason, setMismatchReason] = useState("");
+  const picked = carChoices.find((c) => c.id === s.vehicleId) ?? null;
+  // A car assigned earlier is kept as it is; only a new pick of another type needs a reason.
+  const mismatch = picked !== null && !picked.matches && s.vehicleId !== initial.vehicleId;
+  const offered = carChoices.filter((c) => c.matches || canAssignOtherType || c.id === initial.vehicleId);
   const dirty = JSON.stringify(s) !== JSON.stringify(initial);
   const set = (k: keyof Schedule, v: string) => setS((x) => ({ ...x, [k]: v }));
 
@@ -78,7 +99,7 @@ export function ScheduleForm({
 
   async function save() {
     setBusy(true);
-    const r = await updateScheduleAction({ id, ...s });
+    const r = await updateScheduleAction({ id, ...s, vehicleId: s.vehicleId || null, mismatchReason: mismatchReason.trim() });
     setBusy(false);
     if (!r.ok) return void toast.error(errorText(r));
     toast.success("Schedule saved");
@@ -90,10 +111,14 @@ export function ScheduleForm({
     <Card>
       <CardHeader>
         <CardTitle>Vehicle and schedule</CardTitle>
-        {holdText ? <CardDescription>{holdText}</CardDescription> : <CardDescription>Not holding the car yet (pending reservation).</CardDescription>}
+        {holdText ? (
+          <CardDescription>{holdText}</CardDescription>
+        ) : (
+          <CardDescription>Not holding a car yet (pending reservation). The car is assigned when the booking is confirmed.</CardDescription>
+        )}
         {editable && dirty ? (
           <CardAction>
-            <Button size="sm" onClick={save} disabled={busy}>
+            <Button size="sm" onClick={save} disabled={busy || (mismatch && !mismatchReason.trim())}>
               <SaveIcon />
               Save schedule
             </Button>
@@ -101,20 +126,40 @@ export function ScheduleForm({
         ) : null}
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-2">
+        {typeLabel ? (
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label>Booked type</Label>
+            <p className="text-sm" data-testid="booked-type">
+              {typeLabel}
+            </p>
+            {pending ? <TypeAvailabilityNote availability={typeAvailability} /> : null}
+          </div>
+        ) : null}
         <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor="sch-vehicle">Vehicle</Label>
+          <Label htmlFor="sch-vehicle">Car</Label>
           {editable ? (
             <select id="sch-vehicle" className={selectClass} value={s.vehicleId} onChange={(e) => set("vehicleId", e.target.value)}>
-              {s.vehicleId === "" ? <option value="">{vehicleLabel ?? "Choose a vehicle"}</option> : null}
-              {vehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label}
+              {pending || s.vehicleId === "" ? (
+                <option value="">{pending ? "Not assigned yet (assign at confirm)" : (vehicleLabel ?? "Choose a car")}</option>
+              ) : null}
+              {offered.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                  {c.matches ? "" : " (other type)"}
+                  {c.free ? "" : " — taken"}
                 </option>
               ))}
             </select>
           ) : (
             <p className="text-sm">{vehicleLabel ?? "—"}</p>
           )}
+          {!dirty && savedMismatch ? <p className="text-xs text-muted-foreground">Other type: {savedMismatch}</p> : null}
+          {editable && mismatch ? (
+            <>
+              <Label htmlFor="sch-mismatch">Reason for a different type (e.g. free upgrade)</Label>
+              <Textarea id="sch-mismatch" value={mismatchReason} onChange={(e) => setMismatchReason(e.target.value)} rows={2} />
+            </>
+          ) : null}
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div className="grid gap-1.5">

@@ -35,7 +35,7 @@ import { durationText, fmtDayDate, fmtPeso, fmtTime, quoteText, type QuoteDoc } 
 import type { QuoteFormInput } from "@/lib/quotes/schema";
 import type { PricePreview } from "@/lib/quotes/service";
 import { cn } from "@/lib/utils";
-import { AvailabilityNote } from "@/components/bookings/availability-note";
+import { TypeAvailabilityNote } from "@/components/bookings/type-availability-note";
 import { Money } from "@/components/money";
 import { PriceLadder, ServiceBand, SheetFacts, type SheetFact } from "@/components/quotes/price-sheet";
 import { issueQuotationAction, previewPriceAction, saveDraftAction, saveQuickAction } from "./actions";
@@ -301,15 +301,19 @@ export function QuoteEditor(props: Props) {
                 ))}
               </div>
             </div>
-            <Choice
-              control={control}
-              name="vehicleId"
-              label="Vehicle"
-              noneLabel="Any (by body type)"
-              options={vehicles.map((v) => ({ value: v.id, label: `${v.displayName}${v.plate ? ` · ${v.plate}` : ""}` }))}
-              description="Optional until booking."
-            />
-            {mode === "formal" && values.vehicleId ? <AvailabilityNote availability={preview?.availability ?? null} /> : null}
+            {values.vehicleId ? (
+              // Quotations made before cars were assigned at confirm may still name one.
+              <div className="flex flex-col gap-1 sm:col-span-2" data-testid="legacy-vehicle">
+                <Label>Car (from an earlier version)</Label>
+                <p className="flex items-center gap-3 text-sm">
+                  <span>{vehicle ? `${vehicle.displayName}${vehicle.plate ? ` · ${vehicle.plate}` : ""}` : "Car no longer active"}</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setValue("vehicleId", null)}>
+                    Remove car
+                  </Button>
+                </p>
+                <p className="text-xs text-muted-foreground">New quotations carry only the type and category. The car is assigned when the booking is confirmed.</p>
+              </div>
+            ) : null}
             <Choice
               control={control}
               name="bodyType"
@@ -326,6 +330,7 @@ export function QuoteEditor(props: Props) {
               options={(body?.categories ?? []).map((c) => ({ value: c.key, label: !sd && c.key === "budgetmile" ? "Regular (Budgetmile)" : c.label }))}
               noneLabel={cats.length === 0 || baseRow ? "Standard" : undefined}
             />
+            {mode === "formal" ? <TypeAvailabilityNote availability={preview?.availability ?? null} className="sm:col-span-2" /> : null}
             {mode === "quick" ? (
               <TextField control={control} name="clientName" label="Client name (optional)" autoComplete="off" />
             ) : null}

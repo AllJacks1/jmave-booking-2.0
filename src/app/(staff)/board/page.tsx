@@ -21,7 +21,7 @@ import {
 } from "@/lib/movements";
 import { can } from "@/lib/permissions";
 import { fmtPeso, fmtTime } from "@/lib/quotes/document";
-import { addDaysToKey, formatManilaDate, isDateKey, manilaTime, weekdayShort } from "@/lib/time";
+import { addDaysToKey, formatManilaDate, isDateKey, manilaDateKey, manilaTime, weekdayShort } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { BoardControls } from "./board-controls";
 
@@ -45,7 +45,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
   const today = todayKey(now);
   const date = sp.date && isDateKey(sp.date) ? sp.date : today;
   const data = await boardData(date, now);
-  const { day, lookAhead, roster } = data;
+  const { day, lookAhead, roster, unassigned } = data;
   const canCheckIn = can(user, "movement.check_in");
   const canOpen = can(user, "bookings.manage");
   const isToday = date === today;
@@ -79,6 +79,33 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
           </Badge>
         ))}
       </div>
+
+      {/* Pending reservations with no car yet (assigned at confirm) */}
+      {unassigned.length ? (
+        <Section title="Pending · car not assigned" description="Assign a car when confirming the booking.">
+          <ul className="flex flex-col divide-y px-6 text-sm" data-testid="board-unassigned">
+            {unassigned.map((u) => (
+              <li key={u.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  {canOpen ? (
+                    <Link href={`/bookings/${u.id}`} className="code-id font-medium underline-offset-4 hover:underline">
+                      {u.number}
+                    </Link>
+                  ) : (
+                    <span className="code-id font-medium">{u.number}</span>
+                  )}
+                  <span>{u.clientName ?? "No client"}</span>
+                  <span className="text-muted-foreground">{u.typeLabel ?? "Type not set"}</span>
+                </span>
+                <span className="text-muted-foreground tabular-nums">
+                  {weekdayShort(manilaDateKey(u.startAt))} {formatManilaDate(manilaDateKey(u.startAt))} {manilaTime(u.startAt)} →{" "}
+                  {weekdayShort(manilaDateKey(u.endAt))} {formatManilaDate(manilaDateKey(u.endAt))} {manilaTime(u.endAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
 
       {/* Fleet status */}
       <Section title="Fleet status" description={`${day.rows.length} active vehicles`}>

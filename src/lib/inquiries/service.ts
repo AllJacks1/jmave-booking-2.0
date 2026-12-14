@@ -13,6 +13,8 @@ import { ActionError, defineAction } from "@/lib/actions";
 import { withAudit } from "@/lib/audit";
 import { detailsSchema, searchSchema, type Details, type Search } from "@/lib/public/schema";
 import type { Attribution } from "@/lib/rework/payload";
+import { vehicleRowLabel } from "@/lib/pricing/catalog";
+import { activeCatalog } from "@/lib/rates/service";
 
 export const INQUIRIES_PAGE_SIZE = 50;
 
@@ -28,7 +30,7 @@ export async function countNewInquiries(): Promise<number> {
 
 export async function listInquiries(q: z.output<typeof inquiryListSchema>) {
   const where: SQL | undefined = q.status === "all" ? undefined : eq(inquiries.status, q.status);
-  const [rows, [{ total }], counts] = await Promise.all([
+  const [raw, [{ total }], counts, catalog] = await Promise.all([
     db
       .select({
         id: inquiries.id,
@@ -42,6 +44,8 @@ export async function listInquiries(q: z.output<typeof inquiryListSchema>) {
         clientName: clients.fullName,
         clientBlacklisted: clients.isBlacklisted,
         vehicleName: vehicles.displayName,
+        bodyType: quotations.bodyType,
+        category: quotations.category,
         quotationNumber: quotations.number,
       })
       .from(inquiries)
@@ -54,7 +58,10 @@ export async function listInquiries(q: z.output<typeof inquiryListSchema>) {
       .offset((q.page - 1) * INQUIRIES_PAGE_SIZE),
     db.select({ total: count() }).from(inquiries).where(where),
     db.select({ status: inquiries.status, n: count() }).from(inquiries).groupBy(inquiries.status),
+    activeCatalog(),
   ]);
+  // Requests carry a car type + category; older ones named a car.
+  const rows = raw.map((r) => ({ ...r, carLabel: r.vehicleName ?? (r.bodyType ? vehicleRowLabel(catalog, r.bodyType, r.category) : null) }));
   const byStatus = Object.fromEntries(INQUIRY_STATUSES.map((s) => [s, 0])) as Record<InquiryStatus, number>;
   for (const c of counts) byStatus[c.status] = c.n;
   return { rows, total, byStatus };
@@ -74,7 +81,7 @@ export async function getInquiry(id: string) {
       : Promise.resolve([]),
     row.vehicleId ? db.select({ id: vehicles.id, displayName: vehicles.displayName, plate: vehicles.plate }).from(vehicles).where(eq(vehicles.id, row.vehicleId)) : Promise.resolve([]),
     row.quotationId
-      ? db.select({ id: quotations.id, number: quotations.number, status: quotations.status, totalCentavos: quotations.totalCentavos }).from(quotations).where(eq(quotations.id, row.quotationId))
+      ? db.select({ id: quotations.id, number: quotations.number, status: quotations.status, totalCentavos: quotations.totalCentavos, bodyType: quotations.bodyType, category: quotations.category }).from(quotations).where(eq(quotations.id, row.quotationId))
       : Promise.resolve([]),
     row.reviewedBy ? db.select({ displayName: user.displayName }).from(user).where(eq(user.id, row.reviewedBy)) : Promise.resolve([]),
     db
@@ -95,6 +102,8 @@ export async function getInquiry(id: string) {
     requestMeta: (row.meta ?? {}) as { ip?: string | null; userAgent?: string | null },
     client: client ?? null,
     vehicle: vehicle ?? null,
+    /** Car type + category asked for ("Sedan Primo"). */
+    typeLabel: quote?.bodyType ? vehicleRowLabel(await activeCatalog(), quote.bodyType, quote.category) : null,
     quotation: quote ?? null,
     reviewerName: reviewer?.displayName ?? null,
     deliveries,

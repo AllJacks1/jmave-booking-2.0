@@ -16,20 +16,19 @@ export const metadata: Metadata = { title: "New quotation" };
 export default async function NewQuotePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireQuotesPage();
   const [settings, vehicles, card] = await Promise.all([getSettings(), listVehiclesForQuotes(), getActiveRateCard()]);
-  // From the calendar: `?vehicle=<id>&date=YYYY-MM-DD` pre-fills the car and the release date.
+  // From the calendar: `?vehicle=<id>&date=YYYY-MM-DD` pre-fills that car's type and
+  // category and the release date. The car itself is assigned when the booking is confirmed.
   const sp = await searchParams;
   const initial = newQuoteForm("formal", settings.fuel_prices_centavos);
   const catalog = vehicleCatalog(card?.data);
   const vehicle = vehicles.find((v) => v.id === sp.vehicle);
-  if (vehicle) {
-    initial.vehicleId = vehicle.id;
-    if (vehicle.bodyType) {
-      initial.bodyType = vehicle.bodyType;
-      const body = findBody(catalog, vehicle.bodyType);
-      const cats = body?.categories.map((c) => c.key) ?? [];
-      if (!initial.category || !cats.includes(initial.category)) {
-        initial.category = body?.baseRow ? null : cats.includes("primo") ? "primo" : (cats[0] ?? null);
-      }
+  if (vehicle?.bodyType) {
+    initial.bodyType = vehicle.bodyType;
+    const body = findBody(catalog, vehicle.bodyType);
+    const cats = body?.categories.map((c) => c.key) ?? [];
+    if (vehicle.category && cats.includes(vehicle.category)) initial.category = vehicle.category;
+    else if (!initial.category || !cats.includes(initial.category)) {
+      initial.category = body?.baseRow ? null : cats.includes("primo") ? "primo" : (cats[0] ?? null);
     }
   }
   if (sp.date && isDateKey(sp.date)) {

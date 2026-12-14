@@ -80,7 +80,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
                   <TableCell className="whitespace-nowrap">
                     {formatManilaDateTime(r.startAt)} → {formatManilaDateTime(r.endAt)}
                   </TableCell>
-                  <TableCell>{r.vehicleName ?? "—"}</TableCell>
+                  <TableCell>{r.carLabel ?? "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.shownTotalCentavos !== null ? fmtPeso(r.shownTotalCentavos) : "—"}</TableCell>
                   <TableCell>
                     <InquiryStatusBadge status={r.status} />

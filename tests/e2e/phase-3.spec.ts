@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
 
 /**
  * Phase 3: earn on return, redeem free hours on a formal quotation (deducted
@@ -10,10 +11,19 @@ import { expect, test, type Page } from "@playwright/test";
 const SALES = { email: "sam.sales@example.test", password: "sales-password-456" };
 const ADMIN = { email: "ada.admin@example.test", password: "admin-password-789" };
 const OPS = { email: "otto.ops@example.test", password: "ops-password-321" };
-const CAR = "Testcar Red AT TST 1001 · TST 1001";
 const CLIENT = "Rhea Rewards";
 
 test.describe.configure({ mode: "serial", timeout: 300_000 });
+
+// Quotations carry a type + category (Sedan Primo by default); the car is assigned at confirm.
+// The imported Testcar has no rate category yet: give it one so it counts as a Sedan Primo.
+const sql = postgres(process.env.E2E_DATABASE_URL ?? "", { max: 1, onnotice: () => {} });
+test.beforeAll(async () => {
+  await sql`update vehicles set category = 'primo' where plate = 'TST 1001'`;
+});
+test.afterAll(async () => {
+  await sql.end({ timeout: 5 });
+});
 
 function manilaDate(offsetDays: number): string {
   const d = new Date(Date.now() + offsetDays * 86_400_000);
@@ -57,7 +67,9 @@ async function choose(page: Page, label: string, option: string) {
 }
 
 async function schedule(page: Page, start: string, end: string) {
-  await choose(page, "Vehicle", CAR);
+  // Quotations carry a car type + category; picking them also waits for the form to hydrate.
+  await choose(page, "Body type", "Sedan");
+  await choose(page, "Category", "Primo");
   await page.getByLabel("Release date").fill(start);
   await page.getByLabel("Release time").fill("09:00");
   await page.getByLabel("Return date").fill(end);
@@ -66,7 +78,7 @@ async function schedule(page: Page, start: string, end: string) {
 
 /** Issue → convert → ₱500 RF → confirm. Returns the booking URL. */
 async function issueAndConfirm(page: Page): Promise<{ quoteUrl: string; bookingUrl: string; number: string }> {
-  await expect(page.getByTestId("availability-note")).toHaveText(/^Available/, { timeout: 15_000 });
+  await expect(page.getByTestId("type-availability-note")).toHaveText(/^[1-9]\d* of \d+ free/, { timeout: 15_000 });
   await expect(page.getByText(/^Draft saved/)).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Issue quotation" }).click();
   const heading = page.getByRole("heading", { name: /^QTN-2026-\d+$/ });

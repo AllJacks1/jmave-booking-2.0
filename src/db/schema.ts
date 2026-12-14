@@ -452,6 +452,14 @@ export const bookings = pgTable(
     vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "restrict" }),
     /** Vehicle text from the old log when no vehicle matched on import. */
     vehicleLabel: text("vehicle_label"),
+    /**
+     * Type and category booked (from the quotation). The specific car (`vehicleId`)
+     * is assigned at confirm and must match these unless an Admin overrides.
+     */
+    bodyType: text("body_type"),
+    category: text("category"),
+    /** Admin+ reason when the assigned car does not match the booked type/category. */
+    vehicleMismatchReason: text("vehicle_mismatch_reason"),
     service: serviceEnum("service").notNull(),
     status: bookingStatusEnum("status").notNull().default("pending_reservation"),
     startAt: timestamp("start_at", { withTimezone: true }).notNull(),

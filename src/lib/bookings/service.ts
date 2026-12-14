@@ -33,7 +33,10 @@ import { upgradeStoredResult } from "@/lib/quotes/engine";
 import { manilaToUtc } from "@/lib/time";
 import { bookingFieldsFromRequest } from "@/lib/public/quote-form";
 import { detailsSchema, searchSchema } from "@/lib/public/schema";
+import { vehicleRowLabel } from "@/lib/pricing/catalog";
+import { catalogOfCard } from "@/lib/rates/service";
 import { checkAvailability } from "./availability";
+import { vehicleMatchesType } from "./type-availability";
 import { chargesFromImported, chargesFromQuoteResult, type ImportedQuotationData } from "./charges";
 import { computeLedger, hasReservationFee } from "./ledger";
 import {
@@ -77,6 +80,38 @@ async function holdFor(tx: DbOrTx, b: Pick<BookingRow, "id" | "vehicleId" | "sta
   } catch (err) {
     conflictToActionError(err);
   }
+}
+
+/**
+ * Check a car before assigning it to a booking: it must exist, be active and
+ * match the booked type + category. Another type needs `bookings.assign_other_type`
+ * and a reason. Returns the reason to store (null when the car matches).
+ */
+async function checkAssignable(
+  tx: DbOrTx,
+  actor: CurrentUser,
+  b: Pick<BookingRow, "quotationId" | "bodyType" | "category">,
+  vehicleId: string,
+  mismatchReason: string,
+): Promise<string | null> {
+  const [v] = await tx
+    .select({ id: vehicles.id, active: vehicles.active, bodyType: vehicles.bodyType, category: vehicles.category })
+    .from(vehicles)
+    .where(eq(vehicles.id, vehicleId));
+  if (!v) throw new ActionError(400, "Vehicle not found.", { vehicleId: ["Vehicle not found"] });
+  if (!v.active) throw new ActionError(400, "That vehicle is not active.", { vehicleId: ["Vehicle is not active"] });
+  if (!b.bodyType) return null; // Imported bookings with no type: any car.
+  const [q] = b.quotationId ? await tx.select({ rateCardId: quotations.rateCardId }).from(quotations).where(eq(quotations.id, b.quotationId)) : [];
+  const catalog = await catalogOfCard(q?.rateCardId ?? null, tx);
+  if (vehicleMatchesType(v, { bodyType: b.bodyType, category: b.category }, catalog)) return null;
+  const booked = vehicleRowLabel(catalog, b.bodyType, b.category);
+  if (!can(actor, "bookings.assign_other_type")) {
+    throw new ActionError(403, `This booking is for a ${booked}. Choose a car of that type and category.`, { vehicleId: [`Choose a ${booked}`] });
+  }
+  if (!mismatchReason) {
+    throw new ActionError(400, `This car is not a ${booked}. Give a reason to assign it.`, { mismatchReason: ["Give a reason"] });
+  }
+  return mismatchReason;
 }
 
 /** Statuses that count as a real rental for "repeat client" (PLAN §7 2026-11-23). */
@@ -142,7 +177,6 @@ export const convertToBooking = defineAction({
       if (eff === "expired") throw new ActionError(409, "This quotation has expired. Revise it to issue an updated one.");
       // Issued, or accepted earlier with "Mark accepted" (Phase 1c) and no booking yet.
       if (q.status !== "issued" && q.status !== "accepted") throw new ActionError(409, "Only issued quotations can become bookings.");
-      if (!q.vehicleId) throw new ActionError(409, "Choose a specific vehicle on the quotation (revise it) before converting.");
       if (!q.clientId) throw new ActionError(409, "The quotation has no client.");
       if ((!q.result && !q.imported) || !q.startAt || !q.endAt) throw new ActionError(409, "The quotation has no priced result.");
       const [existing] = await tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.quotationId, q.id));
@@ -160,7 +194,10 @@ export const convertToBooking = defineAction({
           quotationId: q.id,
           clientId: q.clientId,
           clientName: q.clientName,
+          // The car is assigned at confirm; older quotations may already name one.
           vehicleId: q.vehicleId,
+          bodyType: q.bodyType,
+          category: q.category,
           service: q.service,
           status: "pending_reservation",
           startAt: q.startAt,
@@ -209,16 +246,20 @@ export const updateBookingDetails = defineAction({
 export const updateBookingSchedule = defineAction({
   permission: "bookings.manage",
   input: bookingScheduleSchema,
-  handler: async (actor, { id, vehicleId, startDate, startTime, endDate, endTime }) => {
+  handler: async (actor, { id, vehicleId, mismatchReason, startDate, startTime, endDate, endTime }) => {
     const startAt = manilaToUtc(startDate, startTime);
     const endAt = manilaToUtc(endDate, endTime);
     if (!(endAt > startAt)) throw new ActionError(400, "Return must be after release.", { endTime: ["Return must be after release"] });
     return db.transaction(async (tx) => {
       const cur = await lockBooking(tx, id);
       if (!scheduleEditable(cur.status)) throw new ActionError(409, "The schedule can only change before the car is released.");
-      const [v] = await tx.select({ id: vehicles.id, active: vehicles.active }).from(vehicles).where(eq(vehicles.id, vehicleId));
-      if (!v) throw new ActionError(400, "Vehicle not found.", { vehicleId: ["Vehicle not found"] });
-      const [updated] = await tx.update(bookings).set({ vehicleId, startAt, endAt }).where(eq(bookings.id, id)).returning();
+      if (!vehicleId && holdsVehicle(cur.status)) {
+        throw new ActionError(400, "A confirmed booking keeps a car. Choose one.", { vehicleId: ["Choose a vehicle"] });
+      }
+      let vehicleMismatchReason = cur.vehicleMismatchReason;
+      if (!vehicleId) vehicleMismatchReason = null;
+      else if (vehicleId !== cur.vehicleId) vehicleMismatchReason = await checkAssignable(tx, actor, cur, vehicleId, mismatchReason);
+      const [updated] = await tx.update(bookings).set({ vehicleId, vehicleMismatchReason, startAt, endAt }).where(eq(bookings.id, id)).returning();
       if (holdsVehicle(cur.status)) await holdFor(tx, updated);
       await syncFirstRental(tx, cur.clientId);
       await withAudit(actor, "booking.rescheduled", "booking", id, snapshot(cur), snapshot(updated), tx);
@@ -266,9 +307,16 @@ async function transition(
 export const confirmBooking = defineAction({
   permission: "bookings.confirm",
   input: confirmSchema,
-  handler: async (actor, { id, withoutRf, withoutRfReason }) => {
+  handler: async (actor, { id, withoutRf, withoutRfReason, vehicleId, mismatchReason }) => {
     return db.transaction(async (tx) => {
-      const cur = await lockBooking(tx, id);
+      let cur = await lockBooking(tx, id);
+      // The car is assigned at confirm (PLAN §7 2026-12-14).
+      if (vehicleId && vehicleId !== cur.vehicleId && cur.status === "pending_reservation") {
+        const before = cur.vehicleId;
+        const reason = await checkAssignable(tx, actor, cur, vehicleId, mismatchReason);
+        [cur] = await tx.update(bookings).set({ vehicleId, vehicleMismatchReason: reason }).where(eq(bookings.id, id)).returning();
+        await withAudit(actor, "booking.vehicle_assigned", "booking", id, { vehicleId: before }, { vehicleId, mismatchReason: reason }, tx);
+      }
       const { hasRf } = await ledgerFor(tx, id);
       const skipRf = !hasRf && withoutRf;
       const updated = await transition(

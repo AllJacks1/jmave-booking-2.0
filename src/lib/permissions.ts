@@ -38,6 +38,8 @@ export const PERMISSIONS = {
   "bookings.confirm": SALES_UP,
   // Confirm without a reservation-fee payment, with a reason (Phase 2a brief): Admin and up
   "bookings.confirm_without_rf": ADMIN_UP,
+  // Assign a car that does not match the booked type + category (e.g. a free upgrade), with a reason: Admin and up
+  "bookings.assign_other_type": ADMIN_UP,
   // Payments ledger
   "payments.add": SALES_UP,
   "payments.void": ADMIN_UP,

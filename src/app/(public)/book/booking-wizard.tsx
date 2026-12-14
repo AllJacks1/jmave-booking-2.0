@@ -17,7 +17,7 @@ import {
   searchSchema,
   type Details,
   type PublicPriceDetail,
-  type PublicVehicle,
+  type PublicCarOption,
   type QuoteResponse,
   type Search,
   type SubmitResponse,
@@ -81,8 +81,10 @@ export function BookingWizard({
 }) {
   const [step, setStep] = useState<Step>("service");
   const [search, setSearch] = useState<Search | null>(null);
-  const [cars, setCars] = useState<PublicVehicle[] | null>(null);
-  const [vehicleId, setVehicleId] = useState<string | null>(null);
+  const [options, setOptions] = useState<PublicCarOption[] | null>(null);
+  /** Car type chosen first (body type key); then a category within it. */
+  const [pickedBody, setPickedBody] = useState<string | null>(null);
+  const [option, setOption] = useState<string | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
   const [payment, setPayment] = useState<PaymentMethod>("cash");
   const [detail, setDetail] = useState<PublicPriceDetail | null>(null);
@@ -169,8 +171,9 @@ export function BookingWizard({
         return;
       }
       setSearch(s);
-      setCars(r.vehicles);
-      setVehicleId(null);
+      setOptions(r.options);
+      setOption(null);
+      setPickedBody(null);
       go("cars");
     } catch {
       setError("We could not reach the booking service. Check your connection and try again.");
@@ -180,13 +183,13 @@ export function BookingWizard({
   }
 
   async function loadSummary(d: Details, method: PaymentMethod) {
-    if (!search || !vehicleId) return;
+    if (!search || !option) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await post<QuoteResponse>("/api/public/quote", { search: { ...search, paymentMethod: method }, vehicleId });
+      const r = await post<QuoteResponse>("/api/public/quote", { search: { ...search, paymentMethod: method }, option });
       if (!r.ok || !r.detail) {
-        setError(r.ok ? "Sorry, that car is no longer available for these dates." : r.error);
+        setError(r.ok ? "Sorry, that car type is no longer available for these dates." : r.error);
         if (!r.ok && r.error.includes("no longer available")) go("cars");
         return;
       }
@@ -202,7 +205,7 @@ export function BookingWizard({
 
 
   async function submit() {
-    if (!search || !vehicleId || !details) return;
+    if (!search || !option || !details) return;
     if (!consent) {
       setError("Please agree to the privacy notice.");
       return;
@@ -216,7 +219,7 @@ export function BookingWizard({
     try {
       const r = await post<SubmitResponse>("/api/public/inquiries", {
         search: { ...search, paymentMethod: payment },
-        vehicleId,
+        option,
         details,
         consent: true,
         turnstileToken: token,
@@ -229,7 +232,7 @@ export function BookingWizard({
         setToken("");
         setTurnstileKey((k) => k + 1);
         if (target) go(target);
-        if (r.fieldErrors?.vehicleId) go("cars");
+        if (r.fieldErrors?.option) go("cars");
         return;
       }
       setReference(r.reference);
@@ -241,7 +244,31 @@ export function BookingWizard({
     }
   }
 
-  const car = cars?.find((c) => c.id === vehicleId) ?? null;
+  const car = options?.find((o) => o.key === option) ?? null;
+  const bodies = bodyChoices(options ?? []);
+
+  function pickBody(bodyKey: string) {
+    const mine = (options ?? []).filter((o) => o.bodyKey === bodyKey);
+    // A body type with one row (no categories): straight to the details.
+    if (mine.length === 1) return pickOption(mine[0].key);
+    setPickedBody(bodyKey);
+    go("cars");
+  }
+
+  function pickOption(key: string) {
+    const o = (options ?? []).find((x) => x.key === key);
+    setOption(key);
+    setPickedBody(o && (options ?? []).filter((x) => x.bodyKey === o.bodyKey).length > 1 ? o.bodyKey : null);
+    go("details");
+  }
+
+  function back() {
+    if (step === "cars" && pickedBody) {
+      setPickedBody(null);
+      return go("cars");
+    }
+    go(({ when: "service", cars: "when", details: "cars", summary: "details" } as Record<string, Step>)[step]);
+  }
   const stepNo = { service: 1, when: 2, cars: 3, details: 4, summary: 5, done: 6 }[step];
 
   return (
@@ -253,7 +280,7 @@ export function BookingWizard({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => go(({ when: "service", cars: "when", details: "cars", summary: "details" } as Record<string, Step>)[step])}
+              onClick={back}
             >
               <ArrowLeftIcon /> Back
             </Button>
@@ -348,41 +375,40 @@ export function BookingWizard({
         </form>
       ) : null}
 
-      {step === "cars" && cars ? (
+      {step === "cars" && options && !pickedBody ? (
         <section className="flex flex-col gap-4">
-          <h2 className="text-xl font-semibold">Available cars</h2>
+          <h2 className="text-xl font-semibold">Choose a car type</h2>
           <WhenSummary search={search} />
-          {cars.length === 0 ? (
+          {bodies.length === 0 ? (
             <Alert>
               <AlertDescription>
                 No cars are free for these dates. Try other dates, or call {business.mobile} – we may still be able to help.
               </AlertDescription>
             </Alert>
           ) : (
-            <ul className="flex flex-col gap-3" data-testid="car-list">
-              {cars.map((c) => (
-                <li key={c.id}>
+            <ul className="flex flex-col gap-3" data-testid="type-list">
+              {bodies.map((b) => (
+                <li key={b.bodyKey}>
                   <button
                     type="button"
-                    data-testid="car-option"
-                    onClick={() => {
-                      setVehicleId(c.id);
-                      go("details");
-                    }}
+                    data-testid="type-option"
+                    onClick={() => pickBody(b.bodyKey)}
                     className="flex w-full items-center gap-3 rounded-xl border bg-card p-4 text-left shadow-xs transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                   >
                     <CarIcon className="size-8 shrink-0 text-primary" aria-hidden />
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="font-semibold">{c.name}</span>
+                      <span className="font-semibold">{b.label}</span>
                       <span className="text-sm text-muted-foreground">
-                        {[c.category ? `${c.bodyType} · ${c.category}` : c.bodyType, c.transmission, c.seats ? `${c.seats} seats` : null].filter(Boolean).join(" · ")}
+                        {[b.examples.length ? `e.g. ${b.examples.join(", ")}` : null, b.seats ? `up to ${b.seats} seats` : null, b.count > 1 ? `${b.count} categories` : null]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </span>
                     </span>
                     <span className="flex flex-col items-end">
-                      <span className="text-lg font-bold" data-testid="car-price">
-                        {fmt(c.total)}
+                      <span className="text-xs text-muted-foreground">{b.count > 1 ? "from" : "for your dates"}</span>
+                      <span className="text-lg font-bold" data-testid="type-price">
+                        {fmt(b.from)}
                       </span>
-                      <span className="text-xs text-muted-foreground">for your dates</span>
                     </span>
                   </button>
                 </li>
@@ -393,11 +419,47 @@ export function BookingWizard({
         </section>
       ) : null}
 
+      {step === "cars" && options && pickedBody ? (
+        <section className="flex flex-col gap-4">
+          <h2 className="text-xl font-semibold">{options.find((o) => o.bodyKey === pickedBody)?.bodyType ?? "Car"}: choose a category</h2>
+          <WhenSummary search={search} />
+          <ul className="flex flex-col gap-3" data-testid="car-list">
+            {options
+              .filter((o) => o.bodyKey === pickedBody)
+              .map((o) => (
+                <li key={o.key}>
+                  <button
+                    type="button"
+                    data-testid="car-option"
+                    onClick={() => pickOption(o.key)}
+                    className="flex w-full items-center gap-3 rounded-xl border bg-card p-4 text-left shadow-xs transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    <CarIcon className="size-8 shrink-0 text-primary" aria-hidden />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="font-semibold">{o.category ?? o.bodyType}</span>
+                      <span className="text-sm text-muted-foreground">{optionFacts(o)}</span>
+                    </span>
+                    <span className="flex flex-col items-end">
+                      <span className="text-lg font-bold" data-testid="car-price">
+                        {fmt(o.total)}
+                      </span>
+                      <span className="text-xs text-muted-foreground">for your dates</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+          </ul>
+          <p className="text-sm text-muted-foreground">
+            We assign the exact car when we confirm your booking. New clients get 5% off — applied on your formal quotation.
+          </p>
+        </section>
+      ) : null}
+
       {step === "details" && car ? (
         <form onSubmit={(e) => void detailsForm.handleSubmit((d) => loadSummary(d, payment))(e)} noValidate className="flex flex-col gap-4">
           <h2 className="text-xl font-semibold">Your details</h2>
           <p className="text-sm text-muted-foreground">
-            {car.name} · {fmt(car.total)}
+            {car.name} · {fmt(car.total)} · we assign the exact car when we confirm
           </p>
           <FieldGroup className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
@@ -559,6 +621,29 @@ export function BookingWizard({
       ) : null}
     </div>
   );
+}
+
+/** Body types on offer, in the order given, with the lowest price among their categories. */
+function bodyChoices(options: PublicCarOption[]) {
+  const out: { bodyKey: string; label: string; from: number; count: number; examples: string[]; seats: number | null }[] = [];
+  for (const o of options) {
+    const b = out.find((x) => x.bodyKey === o.bodyKey);
+    if (!b) {
+      out.push({ bodyKey: o.bodyKey, label: o.bodyType, from: o.total, count: 1, examples: [...o.examples], seats: o.seats });
+      continue;
+    }
+    b.from = Math.min(b.from, o.total);
+    b.count += 1;
+    for (const e of o.examples) if (b.examples.length < 3 && !b.examples.includes(e)) b.examples.push(e);
+    if (o.seats && (b.seats === null || o.seats > b.seats)) b.seats = o.seats;
+  }
+  return out;
+}
+
+function optionFacts(o: PublicCarOption): string {
+  return [o.examples.length ? `e.g. ${o.examples.join(", ")} or similar` : null, o.transmissions.join(" / ") || null, o.seats ? `up to ${o.seats} seats` : null]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function WhenSummary({ search }: { search: Search | null }) {

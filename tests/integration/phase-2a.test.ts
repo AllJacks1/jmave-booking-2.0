@@ -155,9 +155,29 @@ describe.skipIf(!hasTestDb)("Phase 2a bookings against the database", () => {
       expect(audit.map((a) => a.action)).toContain("booking.created");
     });
 
-    it("needs a specific vehicle", async () => {
-      const q = await issued({ vehicleId: null });
-      expect(fail(await convertToBooking(sales, { quotationId: q.id }))).toMatchObject({ status: 409, error: expect.stringContaining("vehicle") });
+    it("converts with only the type and category; the car is assigned at confirm", async () => {
+      const q = await issued({ vehicleId: null, bodyType: "compact", category: null });
+      const b = ok(await convertToBooking(sales, { quotationId: q.id }));
+      expect(await booking(b.id)).toMatchObject({ status: "pending_reservation", vehicleId: null, bodyType: "compact", category: null });
+      ok(await addPayment(sales, pay(b.id, "reservation_fee", 500)));
+      // No car chosen: refused.
+      expect(fail(await confirmBooking(sales, { id: b.id }))).toMatchObject({ status: 409, error: expect.stringContaining("vehicle") });
+      // A car of another type: Sales may not; Admin needs a reason.
+      expect(fail(await confirmBooking(sales, { id: b.id, vehicleId: car2.id })).status).toBe(403);
+      expect(fail(await confirmBooking(admin, { id: b.id, vehicleId: car2.id }))).toMatchObject({ status: 400, error: expect.stringContaining("reason") });
+      expect((await booking(b.id)).vehicleId).toBeNull();
+      // The matching car: assigned and held in one step.
+      ok(await confirmBooking(sales, { id: b.id, vehicleId: car.id }));
+      expect(await booking(b.id)).toMatchObject({ status: "confirmed", vehicleId: car.id, vehicleMismatchReason: null });
+      expect(await activeHolds(car.id)).toHaveLength(1);
+    });
+
+    it("Admin may assign another type with a reason", async () => {
+      const q = await issued({ vehicleId: null, bodyType: "compact", category: null });
+      const b = ok(await convertToBooking(sales, { quotationId: q.id }));
+      ok(await addPayment(sales, pay(b.id, "reservation_fee", 500)));
+      ok(await confirmBooking(admin, { id: b.id, vehicleId: car2.id, mismatchReason: "Free upgrade" }));
+      expect(await booking(b.id)).toMatchObject({ status: "confirmed", vehicleId: car2.id, vehicleMismatchReason: "Free upgrade" });
     });
 
     it("refuses a second conversion and non-issued quotations", async () => {
@@ -343,9 +363,10 @@ describe.skipIf(!hasTestDb)("Phase 2a bookings against the database", () => {
       expect(r.status).toBe(409);
       expect(r.error).toContain(a.number);
       expect((await booking(b.id)).startAt.toISOString()).toBe(manilaToUtc("2026-12-05", "08:00").toISOString());
-      // Moving to the other car works and moves the hold.
-      ok(await updateBookingSchedule(sales, { id: b.id, vehicleId: car2.id, startDate: "2026-12-01", startTime: "12:00", endDate: "2026-12-06", endTime: "08:00" }));
-      expect(await activeHolds(car2.id)).toHaveLength(1);
+      // Moving to another car of the same type works and moves the hold.
+      const [car3] = await db.insert(vehicles).values({ displayName: "Wigo Red AT DEF 5678", plate: "DEF 5678", bodyType: "compact", fuelType: "gasoline" }).returning();
+      ok(await updateBookingSchedule(sales, { id: b.id, vehicleId: car3.id, startDate: "2026-12-01", startTime: "12:00", endDate: "2026-12-06", endTime: "08:00" }));
+      expect(await activeHolds(car3.id)).toHaveLength(1);
       expect(await activeHolds(car.id)).toHaveLength(1);
     });
 

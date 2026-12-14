@@ -10,7 +10,7 @@ import type { CurrentUser } from "@/lib/auth/session";
 import { nextQuotationNumber } from "@/lib/numbering";
 import { BUILT_IN_CATALOG, categoryLabel, PricingInputError, rateCardDataSchema, vehicleCatalog, type BodyType, type Category, type RateCardData, type VehicleCatalog } from "@/lib/pricing";
 import { searchClients } from "@/lib/clients/service";
-import { checkAvailability, type Availability } from "@/lib/bookings/availability";
+import { checkTypeAvailability, type TypeAvailability } from "@/lib/bookings/type-availability";
 import { catalogOfCard, holidayDates } from "@/lib/rates/service";
 import { getSettings } from "@/lib/settings/service";
 import { terminalFeeBpsOf } from "@/lib/settings/schema";
@@ -154,8 +154,8 @@ export type PricePreview = {
   clientIsRepeat: boolean | null;
   vehicleLabel: string | null;
   client: { id: string; fullName: string; isBlacklisted: boolean; blacklistReason: string | null; isRepeat: boolean; clientType: string } | null;
-  /** Formal quotations with a specific vehicle: is it free for the priced window? */
-  availability: Availability | null;
+  /** How many cars of the priced type + category are free for the priced window. */
+  availability: TypeAvailability | null;
   /** The client's loyalty card (for redemption), and why the redemption cannot be issued. */
   loyalty: LoyaltySummary | null;
   rewardsProblem: string | null;
@@ -177,8 +177,9 @@ export const previewPrice = defineAction({
     const l = await loadContext(db, form);
     const { priced, error } = tryPrice(form, l);
     const { bodyType, category } = priced ?? { bodyType: l.vehicle?.bodyType ?? form.bodyType, category: form.category };
-    const availability =
-      priced && l.vehicle ? await checkAvailability(db, { vehicleId: l.vehicle.id, startAt: priced.startAt, endAt: priced.endAt }) : null;
+    const availability = priced
+      ? await checkTypeAvailability(db, { bodyType: priced.bodyType, category: priced.category }, priced, vehicleCatalog(l.card.data))
+      : null;
     const [loyalty, rewardsProblem] = await Promise.all([
       loyaltySummary(db, form.clientId),
       priced ? checkRedeemable(db, form.clientId, redemptionOf(priced.result)) : Promise.resolve(null),
@@ -673,7 +674,7 @@ export async function dashboardData(actor: CurrentUser, now = new Date()) {
 
 export async function listVehiclesForQuotes() {
   return db
-    .select({ id: vehicles.id, displayName: vehicles.displayName, plate: vehicles.plate, bodyType: vehicles.bodyType, fuelType: vehicles.fuelType })
+    .select({ id: vehicles.id, displayName: vehicles.displayName, plate: vehicles.plate, bodyType: vehicles.bodyType, category: vehicles.category, fuelType: vehicles.fuelType })
     .from(vehicles)
     .where(eq(vehicles.active, true))
     .orderBy(asc(vehicles.sortOrder), asc(vehicles.displayName));

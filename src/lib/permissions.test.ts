@@ -27,6 +27,7 @@ const EXPECTED: Record<Action, [boolean, boolean, boolean, boolean]> = {
   "bookings.manage": [Y, Y, Y, N],
   "bookings.confirm": [Y, Y, Y, N],
   "bookings.confirm_without_rf": [Y, Y, N, N],
+  "bookings.assign_other_type": [Y, Y, N, N],
   "payments.add": [Y, Y, Y, N],
   "payments.void": [Y, Y, N, N],
   "charges.remove_check_in": [Y, Y, N, N],

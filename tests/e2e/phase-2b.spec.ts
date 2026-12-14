@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
 
 /**
  * Phase 2b brief step 10. Runs after phase-1b…2a specs (same database): the
@@ -11,10 +12,19 @@ import { expect, test, type Page } from "@playwright/test";
  */
 const SALES = { email: "sam.sales@example.test", password: "sales-password-456" };
 const OPS = { email: "otto.ops@example.test", password: "ops-password-321" };
-const CAR = "Testcar Red AT TST 1001 · TST 1001";
 const CAR_NAME = "Testcar Red AT";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
+
+// Quotations carry a type + category (Sedan Primo by default); the car is assigned at confirm.
+// The imported Testcar has no rate category yet: give it one so it counts as a Sedan Primo.
+const sql = postgres(process.env.E2E_DATABASE_URL ?? "", { max: 1, onnotice: () => {} });
+test.beforeAll(async () => {
+  await sql`update vehicles set category = 'primo' where plate = 'TST 1001'`;
+});
+test.afterAll(async () => {
+  await sql.end({ timeout: 5 });
+});
 
 function manilaDate(offsetDays: number): string {
   const d = new Date(Date.now() + offsetDays * 86_400_000);
@@ -47,9 +57,12 @@ async function signIn(page: Page, email: string, password: string) {
   sessions.set(email, await page.context().cookies());
 }
 
-async function choose(page: Page, label: string, option: string) {
-  await page.getByLabel(label, { exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
+/** Quotations carry a car type + category; picking them also waits for the form to hydrate. */
+async function pickType(page: Page) {
+  await page.getByLabel("Body type", { exact: true }).click();
+  await page.getByRole("option", { name: "Sedan", exact: true }).click();
+  await page.getByLabel("Category", { exact: true }).click();
+  await page.getByRole("option", { name: "Primo", exact: true }).click();
 }
 
 let number = "";
@@ -58,7 +71,7 @@ let bookingUrl = "";
 test("Sales: confirmed 1-day Self-Drive Sedan booking", async ({ page }) => {
   await signIn(page, SALES.email, SALES.password);
   await page.goto("/quotes/new");
-  await choose(page, "Vehicle", CAR);
+  await pickType(page);
   await page.getByLabel("Release date").fill(START);
   await page.getByLabel("Release time").fill("09:00");
   await page.getByLabel("Return date").fill(END);
@@ -68,7 +81,7 @@ test("Sales: confirmed 1-day Self-Drive Sedan booking", async ({ page }) => {
   await dialog.getByLabel("Full name").fill("Carla Checkin");
   await dialog.getByLabel("Phone").fill("0917 555 0301");
   await dialog.getByRole("button", { name: "Add client" }).click();
-  await expect(page.getByTestId("availability-note")).toHaveText(/^Available/, { timeout: 15_000 });
+  await expect(page.getByTestId("type-availability-note")).toHaveText(/^[1-9]\d* of \d+ free/, { timeout: 15_000 });
   await expect(page.getByText(/^Draft saved/)).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Issue quotation" }).click();
   const heading = page.getByRole("heading", { name: /^QTN-2026-\d+$/ });

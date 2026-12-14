@@ -19,7 +19,10 @@ import {
 } from "@/db/schema";
 import { getHold } from "@/lib/holds";
 import { addDaysToKey, manilaToUtc } from "@/lib/time";
+import { vehicleRowLabel, type VehicleCatalog } from "@/lib/pricing/catalog";
+import { activeCatalog, catalogOfCard } from "@/lib/rates/service";
 import { checkAvailability } from "./availability";
+import { carsWithFreedom, checkTypeAvailability, vehicleMatchesType } from "./type-availability";
 import type { BookingStatus } from "./constants";
 import { computeLedger } from "./ledger";
 import { driverOverlaps } from "./service";
@@ -66,7 +69,7 @@ export async function getBookingView(id: string) {
       : null,
     b.quotationId
       ? db
-          .select({ id: quotations.id, number: quotations.number, imported: quotations.imported })
+          .select({ id: quotations.id, number: quotations.number, imported: quotations.imported, rateCardId: quotations.rateCardId })
           .from(quotations)
           .where(eq(quotations.id, b.quotationId))
           .then((r) => r[0] ?? null)
@@ -106,7 +109,9 @@ export async function getBookingView(id: string) {
       : null,
     b.driverId ? driverOverlaps(db, b.driverId, b.startAt, b.endAt, b.id) : [],
   ]);
+  const assign = await carAssignment(b, quote?.rateCardId ?? null);
   return {
+    ...assign,
     booking: b,
     client,
     vehicle,
@@ -122,6 +127,41 @@ export async function getBookingView(id: string) {
     availability,
     driverClash,
   };
+}
+
+export type CarChoice = {
+  id: string;
+  label: string;
+  /** Same type + category as booked (always true when the booking has no type). */
+  matches: boolean;
+  /** No hold overlapping the booking's window (its own hold ignored). */
+  free: boolean;
+};
+
+/**
+ * Booked type + category label, type availability, and the cars staff may
+ * assign (pending or confirmed bookings). The car is assigned at confirm.
+ */
+async function carAssignment(b: BookingRow, rateCardId: string | null) {
+  const catalog = await catalogOfCard(rateCardId);
+  const typeLabel = b.bodyType ? vehicleRowLabel(catalog, b.bodyType, b.category) : null;
+  if (b.status !== "pending_reservation" && b.status !== "confirmed") return { typeLabel, carChoices: [] as CarChoice[], typeAvailability: null };
+  const window = { startAt: b.startAt, endAt: b.endAt };
+  const want = b.bodyType ? { bodyType: b.bodyType, category: b.category } : null;
+  const [cars, typeAvailability] = await Promise.all([
+    carsWithFreedom(db, window, { excludeBookingId: b.id }),
+    want && b.status === "pending_reservation" ? checkTypeAvailability(db, want, window, catalog, { excludeBookingId: b.id }) : null,
+  ]);
+  const carChoices: CarChoice[] = cars
+    .map((c) => ({
+      id: c.id,
+      label: `${c.displayName}${c.plate && !c.displayName.includes(c.plate) ? ` · ${c.plate}` : ""}`,
+      matches: want ? vehicleMatchesType(c, want, catalog) : true,
+      free: c.free,
+    }))
+    // Matching free cars first, then matching taken, then the rest.
+    .sort((x, y) => Number(y.matches) - Number(x.matches) || Number(y.free) - Number(x.free));
+  return { typeLabel, carChoices, typeAvailability };
 }
 
 /** The booking made from a quotation, if any. */
@@ -148,7 +188,7 @@ export async function listBookings(query: BookingListQuery) {
     conds.push(or(ilike(bookings.number, like), ilike(bookings.clientName, like), ilike(clients.fullName, like)));
   }
   const where = and(...conds);
-  const [rows, [{ total }]] = await Promise.all([
+  const [raw, [{ total }], catalog] = await Promise.all([
     db
       .select({
         id: bookings.id,
@@ -159,6 +199,8 @@ export async function listBookings(query: BookingListQuery) {
         endAt: bookings.endAt,
         clientName: sql<string | null>`coalesce(${clients.fullName}, ${bookings.clientName})`,
         vehicleName: sql<string | null>`coalesce(${vehicles.displayName}, ${bookings.vehicleLabel})`,
+        bodyType: bookings.bodyType,
+        category: bookings.category,
         imported: bookings.imported,
       })
       .from(bookings)
@@ -169,13 +211,20 @@ export async function listBookings(query: BookingListQuery) {
       .limit(BOOKINGS_PAGE_SIZE)
       .offset((query.page - 1) * BOOKINGS_PAGE_SIZE),
     db.select({ total: count() }).from(bookings).leftJoin(clients, eq(clients.id, bookings.clientId)).where(where),
+    activeCatalog(),
   ]);
-  return { rows, total: Number(total) };
+  return { rows: raw.map((r) => withCarText(r, catalog)), total: Number(total) };
+}
+
+/** Car text for lists: the assigned car, else the booked type ("Sedan Primo · car not assigned"). */
+function withCarText<T extends { vehicleName: string | null; bodyType: string | null; category: string | null }>(r: T, catalog: VehicleCatalog): T {
+  if (r.vehicleName || !r.bodyType) return r;
+  return { ...r, vehicleName: `${vehicleRowLabel(catalog, r.bodyType, r.category)} · car not assigned` };
 }
 
 /** Client page: bookings + quotations, lifetime days rented, repeat status. */
 export async function clientHistory(clientId: string) {
-  const [bks, quotes] = await Promise.all([
+  const [bksRaw, quotes, catalog] = await Promise.all([
     db
       .select({
         id: bookings.id,
@@ -185,6 +234,8 @@ export async function clientHistory(clientId: string) {
         startAt: bookings.startAt,
         endAt: bookings.endAt,
         vehicleName: sql<string | null>`coalesce(${vehicles.displayName}, ${bookings.vehicleLabel})`,
+        bodyType: bookings.bodyType,
+        category: bookings.category,
         imported: bookings.imported,
       })
       .from(bookings)
@@ -207,7 +258,9 @@ export async function clientHistory(clientId: string) {
       .where(and(eq(quotations.clientId, clientId), eq(quotations.kind, "formal"), isNotNull(quotations.number), ne(quotations.status, "draft")))
       .orderBy(desc(sql`coalesce(${quotations.startAt}, ${quotations.createdAt})`))
       .limit(200),
+    activeCatalog(),
   ]);
+  const bks = bksRaw.map((b) => withCarText(b, catalog));
   const rented = bks.filter((b) => b.status === "confirmed" || b.status === "released" || b.status === "returned" || b.status === "closed");
   const lifetimeDays = rented.reduce((s, b) => s + rentalDays(b.startAt, b.endAt), 0);
   return { bookings: bks, quotations: quotes, lifetimeDays, rentals: rented.length };

@@ -72,7 +72,10 @@ const scheduleFields = {
 
 export const bookingScheduleSchema = z.object({
   id: z.uuid(),
-  vehicleId: z.uuid({ error: "Choose a vehicle" }),
+  /** Null while pending: the car is assigned at confirm. A confirmed booking keeps a car. */
+  vehicleId: z.uuid().nullable().default(null),
+  /** Admin+: reason when the car does not match the booked type + category. */
+  mismatchReason: z.string().trim().max(500).default(""),
   ...scheduleFields,
 });
 export type BookingScheduleInput = z.input<typeof bookingScheduleSchema>;
@@ -82,6 +85,10 @@ export const confirmSchema = z.object({
   /** Admin+: confirm without a reservation fee payment. */
   withoutRf: z.boolean().default(false),
   withoutRfReason: z.string().trim().max(500).default(""),
+  /** The car to assign; required unless the booking already has one. */
+  vehicleId: z.uuid().nullable().default(null),
+  /** Admin+: reason when the car does not match the booked type + category. */
+  mismatchReason: z.string().trim().max(500).default(""),
 });
 
 export const reasonSchema = z.object({ id: z.uuid(), reason: requiredText(500, "Give a reason") });
