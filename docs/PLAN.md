@@ -786,6 +786,6 @@ Append one entry per session. Newest last.
   - Convert makes one booking per trip; one reservation fee covers all; the booking page links its sibling trips; check-in, VRA and rewards read the booking's own trip.
 - Not done: mixing Self-Drive and With Driver in one quotation; merging existing quotations into one.
 - Known issues: availability is checked per trip, so two overlapping trips of the same type both show the same free car (confirming still refuses a double booking). Delivery fees of all trips count as due today.
-- Test results: lint and typecheck clean; unit 674/674; integration 180/180. `pnpm e2e` was still running when this was committed.
+- Test results: lint and typecheck clean; unit 674/674; integration 180/180. `pnpm e2e` 39 passed, 4 skipped (user-guide screenshots). The Operations test in `phase-1c.spec.ts` opened /login before its sign-out finished; it now waits.
 - Decisions made (also added to §7): combined quotations.
 - Deployed: no.

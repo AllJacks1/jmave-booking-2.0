@@ -195,6 +195,8 @@ test("Operations gets 403 on every quotation page and PDF route", async ({ page 
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "User menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
+  // Opening /login before the sign-out lands would bounce back to the dashboard.
+  await page.waitForURL(/\/login/);
 
   await signIn(page, OPS.email, temp);
   await page.getByLabel("Current password").fill(temp);
