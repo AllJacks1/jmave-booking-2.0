@@ -114,6 +114,8 @@ export function publicQuoteForm(
     package: search.package,
     drivingTerm: search.drivingTerm,
     serviceArea: search.serviceArea,
+    // Website prices leave the meal out, as before; staff add it on the draft.
+    mealMode: "manual",
     pickupPlace: search.service === "with_driver" ? (d?.pickupAddress ?? "") : "",
     dropoffPlace: search.service === "with_driver" ? (d?.dropoffAddress ?? "") : "",
     itinerary: search.service === "with_driver" ? (d?.itinerary ?? "") : "",

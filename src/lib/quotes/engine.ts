@@ -38,13 +38,27 @@ export type QuoteContext = {
 export type QuoteResult = SelfDriveResult | WithDriverResult;
 
 /**
+ * Self-Drive results saved before custom pricing (2026-12-23) have no mark-up,
+ * withholding tax or custom rate: fill in "none".
+ *
  * Stored With Driver results saved before 2026-12-02 carry `corporateMarkup`
  * and no withholding tax. Fill the current fields so old snapshots render
  * and convert unchanged. Use on `quotations.result` read from the DB.
  */
 export function upgradeStoredResult(stored: unknown): QuoteResult {
   const r = stored as QuoteResult & { corporateMarkup?: number };
-  if (r.service !== "with_driver" || typeof r.markup === "number") return r;
+  if (typeof r.markup === "number") return r;
+  if (r.service === "self_drive") {
+    const old = r as SelfDriveResult;
+    return {
+      ...old,
+      inputs: { ...old.inputs, customRate: null, customRatePer: "day", discount: 0, markupBps: 0, withholdingTax: false },
+      markup: 0,
+      withholdingTax: 0,
+      rentalPayable: old.total,
+      standardRental: null,
+    };
+  }
   const { corporateMarkup, ...rest } = r;
   const { corporateMarkupBps, ...inputs } = r.inputs as WithDriverResult["inputs"] & { corporateMarkupBps?: number };
   return {
@@ -127,6 +141,11 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
       withCdw: form.withCdw,
       sevenDayDiscount: form.sevenDayDiscount,
       promo: form.promo,
+      customRate: form.customRateOn ? form.customRate : null,
+      customRatePer: form.customRatePer,
+      discount: form.sdDiscount,
+      markupBps: form.sdMarkupOn ? Math.round(form.sdMarkupPct * 100) : 0,
+      withholdingTax: form.sdWithholdingTax,
       clientIsRepeat,
       deliveryFee: form.deliveryFee,
       pickupFee: form.pickupFee,
@@ -174,6 +193,7 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
     withholdingTax: form.withholdingTax,
     serviceArea: form.serviceArea,
     mealPerDay: form.mealPerDay,
+    mealAuto: form.mealMode === "auto",
     accommodationPerDay: form.accommodationPerDay,
     fuelPrices: form.fuelPrices,
     reservationFee: reservationFeeOf(form),

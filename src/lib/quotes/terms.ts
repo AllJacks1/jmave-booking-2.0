@@ -2,7 +2,7 @@
  * Fixed client-facing text (docs/reference/quote-documents.md). Shared by the
  * PDFs and the share page so both say the same thing.
  */
-import type { QuoteDoc } from "./document";
+import { mealNote, type QuoteDoc } from "./document";
 
 /*
  * Terminology: the With Driver pricing basis where J-MaVe buys the fuel is
@@ -138,6 +138,8 @@ export function proposalRemarks(doc: Pick<QuoteDoc, "result" | "issuedAt" | "val
     out.push(
       `Price quoted includes ${list}.${r.inputs.pricingBasis === "renters_fuel" ? " Fuel is for the renter's account." : ""} Vehicle maintenance will be on ${legal}'s account.`,
     );
+    const meal = mealNote(doc);
+    if (meal) out.push(meal);
     out.push("Full payment of rent is required to confirm travel arrangements.");
     out.push("Parking fees, toll fees and other incidental charges are billed at actual cost. Excess hours and night differential are charged as stated in the notes.");
     out.push("A separate contract will be drafted once the booking is confirmed.");

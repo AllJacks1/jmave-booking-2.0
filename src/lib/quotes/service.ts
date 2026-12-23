@@ -222,11 +222,14 @@ function withoutRewards(form: QuoteForm): QuoteForm {
   return { ...form, rewardsMode: "none", rewardsPoints: 0, rewardsHours: 0 };
 }
 
+const onCustomRate = (form: QuoteForm) => form.service === "self_drive" && form.customRateOn;
+
 export const saveQuick = defineAction({
   permission: "quotes.manage",
   input: saveQuickSchema,
   handler: async (actor, { id, form: raw }) => {
     const form = withoutRewards(raw);
+    if (onCustomRate(form)) throw new ActionError(400, "Custom rates are for formal quotations.", { customRateOn: ["Use a formal quotation"] });
     return db.transaction(async (tx) => {
       const l = await loadContext(tx, form);
       const { priced, error } = tryPrice(form, l);
@@ -314,6 +317,14 @@ export const issueQuotation = defineAction({
       const { priced, error } = tryPrice(form, l);
       if (!priced) throw new ActionError(400, error ?? "This quotation does not price.");
 
+      if (onCustomRate(form) && !form.customRateReason) {
+        throw new ActionError(400, "Give a reason for the custom rental rate.", { customRateReason: ["Give a reason"] });
+      }
+      const customRate =
+        onCustomRate(form) && priced.result.service === "self_drive"
+          ? { rate: form.customRate, per: form.customRatePer, standardRental: priced.result.standardRental, reason: form.customRateReason }
+          : null;
+
       // Rewards (Sales+): card must exist, not be expired, and cover the points.
       const redemption = redemptionOf(priced.result);
       if (redemption) {
@@ -349,7 +360,7 @@ export const issueQuotation = defineAction({
         "quotation",
         id,
         { status: "draft" },
-        { number, total: priced.total, rateCardId: l.card.id, validUntil: validUntil.toISOString(), blacklistOverride: override?.reason ?? null, rewards: redemption },
+        { number, total: priced.total, rateCardId: l.card.id, validUntil: validUntil.toISOString(), blacklistOverride: override?.reason ?? null, rewards: redemption, ...(customRate ? { customRate } : {}) },
         tx,
       );
 

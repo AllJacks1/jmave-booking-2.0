@@ -8,6 +8,7 @@ import { z } from "zod";
 import { addOnKeysSchema } from "@/lib/pricing/add-ons";
 import { bodyTypeKeySchema, categoryKeySchema } from "@/lib/pricing/catalog";
 import {
+  CUSTOM_RATE_PERIODS,
   DRIVER_RATE_MODES,
   DRIVING_TERMS,
   OT_SLOTS,
@@ -67,6 +68,18 @@ export const quoteFormSchema = z.object({
   withCdw: z.boolean().default(false),
   sevenDayDiscount: z.boolean().default(false),
   promo: z.enum(SD_PROMOS).default("none"),
+  /** Rental rate typed by staff instead of the card's; needs a reason to issue. */
+  customRateOn: z.boolean().default(false),
+  customRate: centavos.default(0),
+  customRatePer: z.enum(CUSTOM_RATE_PERIODS).default("day"),
+  /** Internal (audit log); never on the client copy. */
+  customRateReason: text(500),
+  // Own fields, not the With Driver ones: old forms may carry With Driver values.
+  sdDiscount: centavos.default(0),
+  sdMarkupOn: z.boolean().default(false),
+  sdMarkupPct: z.number().min(0, "Cannot be negative").max(100, "At most 100%").default(0),
+  /** Client withholds 5% tax (deducted from the rental total). */
+  sdWithholdingTax: z.boolean().default(false),
   deliveryFee: centavos.default(0),
   pickupFee: centavos.default(0),
   includeFuel: z.boolean().default(true),
@@ -102,6 +115,8 @@ export const quoteFormSchema = z.object({
   /** With Driver add-on fees ticked (keys of the rate card's `withDriver.addOns`). */
   wdAddOns: addOnKeysSchema,
   serviceArea: z.enum(SERVICE_AREAS).default("davao_region"),
+  /** `auto` = from the hours tier. Missing on older quotations = as typed. */
+  mealMode: z.enum(["auto", "manual"]).default("manual"),
   mealPerDay: centavos.default(0),
   accommodationPerDay: centavos.default(0),
   discount: centavos.default(0),

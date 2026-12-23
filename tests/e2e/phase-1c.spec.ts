@@ -212,3 +212,29 @@ test("Operations gets 403 on every quotation page and PDF route", async ({ page 
   const pdf = await page.request.get(`/api/quotations/${id}/pdf`);
   expect(pdf.status()).toBe(403);
 });
+
+test("custom Self-Drive pricing and the driver's meal in the quotation forms", async ({ page }) => {
+  await signIn(page, SALES.email, SALES.password);
+  await page.goto("/quotes/new");
+  await enterSd2(page);
+  const panel = page.getByTestId("price-panel");
+  await page.getByRole("switch", { name: "Custom rental rate" }).click();
+  await expect(panel.getByRole("alert")).toHaveText("Enter the custom rental rate.");
+  await page.getByLabel("Custom rate (₱)").fill("1200");
+  await page.getByLabel("Less discount (₱)").fill("90");
+  await page.getByRole("switch", { name: "Less 5% withholding tax" }).click();
+  // 1,200 + 200 + 490 − 90 = 1,800; × 5% = 90
+  await expect(panel.getByRole("row", { name: /^Rental total ₱1,800\.00/ })).toBeVisible();
+  await expect(panel.getByRole("row", { name: /Standard rental \(rate card\) ₱1,580\.00/ })).toBeVisible();
+  await expect(panel.getByRole("row", { name: /^Rental payable ₱1,710\.00/ })).toBeVisible();
+  await expect(panel.getByRole("row", { name: /Total contract value ₱3,710\.00/ })).toBeVisible();
+
+  await page.goto("/quotes/quick");
+  await page.getByRole("radio", { name: "With Driver" }).click();
+  await page.getByLabel("Pick-up time").fill("08:30");
+  await page.getByLabel("End time (each day)").fill("18:30");
+  await expect(panel.getByRole("row", { name: /Meal.*₱200\.00/ })).toBeVisible();
+  await choose(page, "Driver's meal", "Set by hand");
+  await page.getByLabel("Meal per day (₱)").fill("150");
+  await expect(panel.getByRole("row", { name: /Meal.*₱150\.00/ })).toBeVisible();
+});

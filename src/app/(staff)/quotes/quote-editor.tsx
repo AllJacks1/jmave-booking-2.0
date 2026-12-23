@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  CUSTOM_RATE_PERIOD_LABELS,
   DRIVER_RATE_MODE_LABELS,
   DRIVING_TERM_LABELS,
   OT_SLOT_LABELS,
@@ -27,6 +28,7 @@ import {
   SERVICE_AREA_LABELS,
   WD_PACKAGE_LABELS,
   findBody,
+  suggestedMealPerDay,
   type AddOn,
   type BodyType,
   type VehicleCatalog,
@@ -504,11 +506,51 @@ export function QuoteEditor(props: Props) {
                     </>
                   ) : null}
                 </div>
-                {mode === "formal" ? <Choice control={control} name="promo" label="Promo" options={opts(SD_PROMO_LABELS)} /> : null}
+                {mode === "formal" ? (
+                  <>
+                    <Choice control={control} name="promo" label="Promo" options={opts(SD_PROMO_LABELS)} />
+                    <SwitchField control={control} name="customRateOn" label="Custom rental rate" description="Replaces the rate card's daily rate." />
+                    {values.customRateOn ? (
+                      <>
+                        <PesoField control={control} name="customRate" label="Custom rate (₱)" emptyAs={0} />
+                        <Choice
+                          control={control}
+                          name="customRatePer"
+                          label="Rate is"
+                          options={opts(CUSTOM_RATE_PERIOD_LABELS)}
+                          description="A monthly rate is pro-rated by day."
+                        />
+                        <div className="sm:col-span-2">
+                          <TextareaField control={control} name="customRateReason" label="Reason for the custom rate (staff only)" description="Required to issue. Kept in the audit log." rows={2} />
+                        </div>
+                      </>
+                    ) : null}
+                    <PesoField control={control} name="sdDiscount" label="Less discount (₱)" emptyAs={0} />
+                    <SwitchField control={control} name="sdMarkupOn" label="Add mark-up" description="Hidden from the client: folded into the price." />
+                    {/* Stays visible while out of range, so a hidden value cannot block pricing and saves. */}
+                    {values.sdMarkupOn || !((values.sdMarkupPct ?? 0) >= 0 && (values.sdMarkupPct ?? 0) <= 100) ? <NumberField control={control} name="sdMarkupPct" label="Mark-up (% of rental total)" step="0.5" /> : null}
+                    <SwitchField control={control} name="sdWithholdingTax" label="Less 5% withholding tax" description="Client withholds 5% of the rental total, not of the deposit." />
+                  </>
+                ) : null}
               </>
             ) : (
               <>
                 <Choice control={control} name="pricingBasis" label="Pricing basis" options={opts(PRICING_BASIS_LABELS)} />
+                <Choice
+                  control={control}
+                  name="mealMode"
+                  label="Driver's meal"
+                  options={[
+                    {
+                      value: "auto",
+                      label: preview?.result?.service === "with_driver" ? `From hours (${fmtPeso(suggestedMealPerDay(preview.result.hoursTier))} per day)` : "From hours",
+                    },
+                    { value: "manual", label: "Set by hand" },
+                  ]}
+                />
+                {values.mealMode === "auto" ? null : (
+                  <PesoField control={control} name="mealPerDay" label="Meal per day (₱)" emptyAs={0} description="Suggested: 8h ₱100, 10–12h ₱200, 24h ₱300. ₱0 = no meal." />
+                )}
                 {mode === "formal" ? (
                   <>
                     <Choice control={control} name="package" label="Trip type" options={opts(WD_PACKAGE_LABELS)} />
@@ -540,7 +582,6 @@ export function QuoteEditor(props: Props) {
                     {/* Stays visible while out of range, so a hidden value cannot block pricing and saves. */}
                     {values.markupOn || !((values.markupPct ?? 0) >= 0 && (values.markupPct ?? 0) <= 100) ? <NumberField control={control} name="markupPct" label="Mark-up (% of grand total)" step="0.5" /> : null}
                     <SwitchField control={control} name="withholdingTax" label="Less 2% withholding tax" description="Client withholds 2% of the grand total." />
-                    <PesoField control={control} name="mealPerDay" label="Meal per day (₱)" emptyAs={0} description="Suggested: 8h ₱100, 10–12h ₱200, 24h ₱300" />
                     <PesoField control={control} name="accommodationPerDay" label="Accommodation per day (₱)" emptyAs={0} />
                     <PesoField control={control} name="discount" label="Less discount (₱)" emptyAs={0} />
                   </>
@@ -903,7 +944,7 @@ function factsFor(preview: PricePreview, r: NonNullable<PricePreview["result"]>)
   if (sd) {
     facts.push({
       label: "Client",
-      value: preview.clientIsRepeat === false ? "New client · 5% discount" : preview.clientIsRepeat ? "Repeat client · no discount" : "—",
+      value: r.standardRental !== null ? "Custom rental rate" : preview.clientIsRepeat === false ? "New client · 5% discount" : preview.clientIsRepeat ? "Repeat client · no discount" : "—",
     });
   } else {
     facts.push({ label: "Package", value: `${r.hoursTier}h${r.isHoliday ? " · Holiday rate" : ""}` });

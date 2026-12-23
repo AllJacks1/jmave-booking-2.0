@@ -9,10 +9,10 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-/** The highlighted total: Self-Drive rental total; With Driver amount payable (after any 2% withheld). */
+/** The highlighted total, after any tax the client withholds. */
 function shownTotal(doc: QuoteDoc): { label: string; amount: number } {
   const r = doc.result;
-  if (r.service === "self_drive") return { label: "Total", amount: r.total };
+  if (r.service === "self_drive") return r.withholdingTax ? { label: "Rental payable", amount: r.rentalPayable } : { label: "Total", amount: r.total };
   return r.withholdingTax ? { label: "Amount payable", amount: r.amountPayable } : { label: "Total", amount: r.grandTotal };
 }
 

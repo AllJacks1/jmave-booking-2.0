@@ -428,8 +428,8 @@ describe.skipIf(!hasTestDb)("Phase 2a bookings against the database", () => {
       const b = await confirmed();
       const r = fail(await saveBlock(sales, { vehicleId: car.id, kind: "maintenance", startDate: "2026-12-01", startTime: "12:00", endDate: "2026-12-01", endTime: "18:00", reason: "PMS" }));
       expect(r.error).toContain(b.number);
-      const blk = ok(await saveBlock(sales, { vehicleId: car.id, kind: "owner_use", startDate: "2026-12-15", startTime: "00:00", endDate: "2026-12-17", endTime: "00:00", reason: "Owner trip" }));
-      const p = await pendingBooking({ startDate: "2026-12-16", endDate: "2026-12-17" });
+      const blk = ok(await saveBlock(sales, { vehicleId: car.id, kind: "owner_use", startDate: "2027-12-15", startTime: "00:00", endDate: "2027-12-17", endTime: "00:00", reason: "Owner trip" }));
+      const p = await pendingBooking({ startDate: "2027-12-16", endDate: "2027-12-17" });
       ok(await addPayment(sales, pay(p.id, "reservation_fee", 500)));
       expect(fail(await confirmBooking(sales, { id: p.id })).error).toContain("blocked");
       ok(await endBlock(sales, { id: blk.id })); // not started yet → removed

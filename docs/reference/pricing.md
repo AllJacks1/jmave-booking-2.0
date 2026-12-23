@@ -47,6 +47,10 @@ All amounts below are pesos for readability. The engine works in **integer centa
 | sevenDayDiscount | boolean |
 | promo | none, `APRIL_TIERED`, `CITY_SAVER`, `CITY_SAVER_PLUS` |
 | clientIsRepeat | boolean (from client history; overridable) |
+| customRate, customRatePer | pesos per `day` or per `month` (30 days), typed by staff; none = card rate (2026-12-23) |
+| discount | pesos, typed by staff |
+| markupPct | number, 0 = none. Staff switch "Add mark-up" + % |
+| withholdingTax | boolean. Staff switch "Less 5% withholding tax" |
 | deliveryFee, pickupFee | pesos, typed by staff (per way) |
 | oneWayDistanceKm | number ≥ 0 |
 | includeFuel | boolean, default true (PLAN Q2) |
@@ -85,6 +89,7 @@ All amounts below are pesos for readability. The engine works in **integer centa
 1. **Rental rate** = `dailyRate × days`.
    - If `sevenDayDiscount` and `days > 6`: dailyRate − ₱100 first.
    - If promo `CITY_SAVER` / `CITY_SAVER_PLUS`: rental rate = flat ₱4,799 / ₱5,299 instead (PLAN Q8).
+   - Custom rate (formal quotations only, reason required to issue): per day = `customRate × days`; per month = `customRate × days ÷ 30`, rounded once. Promos, the 7-day discount and the new-client discount do not apply to a custom rate (a warning says so). Additional-hours blocks and the hourly extension keep the card's prices.
    - Remark text: `(2,630 × 1) = 2,630`.
 2. **Additional hours** = block price from §2.2, once. Omit line if none.
 3. **CDW** (if `withCdw`) = `cdwPerDay × days`, plus one more `cdwPerDay` if an additional-hours block exists.
@@ -102,16 +107,20 @@ All amounts below are pesos for readability. The engine works in **integer centa
 
 - **Promo `APRIL_TIERED`**: 10% of line 1 if days 1–4; **15%** if days ≥ 5.
 - **New client discount**: 5% of line 1, only if `!clientIsRepeat`.
+- **Less discount**: as typed.
 - Rewards redemption (Phase 3).
 
-**Rental total** = subtotal − discounts.
+**Mark-up** = (subtotal − discounts) × markupPct. Hidden from the client: folded into the rental line and the subtotal.
+**Rental total** = subtotal − discounts + mark-up.
+**Withholding tax** = rental total × 5%, only when the switch is on (BIR Form 2307). Never computed on the deposit or card terminal fees.
+**Rental payable** = rental total − withholding tax.
 
 **Payable block** (shown on formal quote):
 
 - Terminal fees per §1.
 - **Reservation fee (today)** and **Delivery fee (today)** are collected upfront.
 - **Refundable security deposit** = deposit.
-- **Total contract value** = rental total + deposit + terminal fees.
+- **Total contract value** = rental payable + deposit + terminal fees. The terminal fee on the rental is computed on the rental total, before withholding tax.
 - **Balance on release** = total contract value − reservation fee − delivery fee.
 
 ## 3. With Driver
@@ -134,7 +143,7 @@ All amounts below are pesos for readability. The engine works in **integer centa
 | markupPct | number, 0 = none. Staff switch "Add mark-up" + % (any client type, owner 2026-12-02) |
 | withholdingTax | boolean. Staff switch "Less 2% withholding tax" (any client type) |
 | serviceArea | `mindanao`, `davao_region`, `within_davao_city` |
-| mealPerDay, accommodationPerDay | pesos, typed by staff. Suggested meal: 8h ₱100, 10h ₱200, 12h ₱200, 24h ₱300 |
+| mealPerDay, accommodationPerDay | pesos. Meal: from the hours tier by default on new quotations (up to 8h ₱100, up to 12h ₱200, longer ₱300), or typed by staff |
 | fuelPrices, reservationFee, paymentMethods, discount | as Self-Drive |
 
 **Hours tier** = smallest of `8, 10, 12, 24` that is ≥ contractHours. Above 24 is invalid for one day; split into days.

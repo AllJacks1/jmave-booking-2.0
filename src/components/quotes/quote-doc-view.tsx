@@ -17,9 +17,11 @@ import {
   fmtPhone,
   fmtTime,
   isDraft,
+  mealNote,
   printedLabel,
   sdBreakdown,
   sdPayable,
+  sdPayableLabel,
   totalsFor,
   wdClientTotals,
   wdPayableLabel,
@@ -237,7 +239,7 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
             <Lines doc={doc} />
             <Money
               rows={[{ label: "Subtotal", amount: r.subtotal }, ...totalsFor(doc).filter((t) => t.label !== "Subtotal" && t.label !== "Sub total")]}
-              field={r.service === "self_drive" ? "Rental total" : wdPayableLabel(doc)}
+              field={r.service === "self_drive" ? sdPayableLabel(doc) : wdPayableLabel(doc)}
             />
           </Section>
           {r.service === "self_drive" && r.payable.deposit ? <p className="text-sm">Refundable security deposit upon release: {fmtPeso(r.payable.deposit)}</p> : null}
@@ -352,6 +354,7 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
           </Section>
           <Section title="Total">
             <Money rows={wdClientTotals(doc)} field={wdPayableLabel(doc)} />
+            {mealNote(doc) ? <p className="text-sm text-muted-foreground">{mealNote(doc)}</p> : null}
           </Section>
           <Section title="Supplemental charges (not included in the total)">
             <Grid

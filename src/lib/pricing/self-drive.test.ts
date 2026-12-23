@@ -208,3 +208,51 @@ describe("fuel remark shows the round-trip distance", () => {
     expect(fuelRemark(12.345, 20, 9, 9400)).toBe("24.69 km ÷ 9 km/L × ₱94/L");
   });
 });
+
+describe("Self-Drive custom pricing (2026-12-23)", () => {
+  it("custom rate per day replaces the card rate; the standard rental is kept for staff", () => {
+    const r = price({ bodyType: "compact", days: 30, customRate: P(1200) });
+    expect(amounts(r)).toEqual({ rental: P(36000), carwash: P(200) });
+    expect(r.lines[0].remark).toBe("(1,200 × 30) = 36,000");
+    expect(r.standardRental).toBe(P(1580) * 30);
+    expect(price({ bodyType: "compact" }).standardRental).toBeNull();
+  });
+
+  it("custom rate per month is pro-rated on 30 days, rounded once", () => {
+    const month = (days: number) => price({ bodyType: "compact", days, customRate: P(40000), customRatePer: "month" });
+    expect(amounts(month(30)).rental).toBe(P(40000));
+    expect(amounts(month(45)).rental).toBe(P(60000));
+    expect(amounts(month(31)).rental).toBe(4133333);
+    expect(month(45).lines[0].remark).toBe("40,000 per month ÷ 30 × 45 days = 60,000");
+  });
+
+  it("promo, 7-day and new-client discounts do not stack on a custom rate, with warnings", () => {
+    const r = price({ bodyType: "compact", days: 7, customRate: P(1000), promo: "APRIL_TIERED", sevenDayDiscount: true, clientIsRepeat: false });
+    expect(r.discounts).toEqual([]);
+    expect(r.total).toBe(P(7200));
+    expect(r.warnings).toHaveLength(3);
+    expect(amounts(price({ bodyType: "compact", customRate: P(1000), promo: "CITY_SAVER" })).rental).toBe(P(1000));
+  });
+
+  it("a blank custom rate is refused", () => {
+    expect(() => price({ bodyType: "compact", customRate: 0 })).toThrow("Enter the custom rental rate.");
+  });
+
+  it("typed discount, capped at zero", () => {
+    expect(price({ bodyType: "compact", discount: P(80) }).total).toBe(P(1700));
+    const r = price({ bodyType: "compact", discount: P(5000), markupBps: 1000 });
+    expect(r.total).toBe(0);
+    expect(r.warnings.join()).toContain("Discounts exceed");
+  });
+
+  it("5% withholding tax on the marked-up rental total, never on the deposit", () => {
+    // 1,580 + 200 = 1,780; + 10% = 1,958; × 5% = 97.90
+    const r = price({ bodyType: "compact", markupBps: 1000, withholdingTax: true, deposit: P(2000), reservationFee: P(500) });
+    expect(r.markup).toBe(P(178));
+    expect(r.total).toBe(P(1958));
+    expect(r.withholdingTax).toBe(P(97.9));
+    expect(r.rentalPayable).toBe(P(1860.1));
+    expect(r.payable.totalContractValue).toBe(P(3860.1));
+    expect(r.payable.balanceOnRelease).toBe(P(3360.1));
+  });
+});

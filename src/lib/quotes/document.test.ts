@@ -8,9 +8,11 @@ import {
   fmtDateTime,
   fmtDayDate,
   fmtPhone,
+  mealNote,
   pdfFileName,
   quoteText,
   sdPayable,
+  totalsFor,
   vehicleLabel,
   wdDailyRate,
   wdPayableLabel,
@@ -20,6 +22,7 @@ import { newQuoteForm } from "./defaults";
 import { priceQuote, upgradeStoredResult } from "./engine";
 import { SD2_FORM, WD1_FORM } from "./fixtures";
 import { quoteFormSchema, upgradeStoredForm } from "./schema";
+import { proposalRemarks } from "./terms";
 
 const BUSINESS = {
   name: "J-MaVe Cars",
@@ -259,5 +262,66 @@ describe("fmtDayDate", () => {
   it("adds the Manila weekday", () => {
     // 2026-12-04 00:30 Manila is still Thursday 16:30 UTC.
     expect(fmtDayDate(manilaToUtc("2026-12-04", "00:30"))).toBe("Fri, Dec 4, 2026");
+  });
+});
+
+describe("Self-Drive custom pricing on the client copy", () => {
+  const FORM = { ...SD2_FORM, sdDiscount: 10000, sdMarkupOn: true, sdMarkupPct: 10, sdWithholdingTax: true };
+
+  it("mark-up is folded in and never shown, not even through a discount remark", () => {
+    const raw = doc(FORM).result;
+    const c = clientResult(raw);
+    if (raw.service !== "self_drive" || c.service !== "self_drive") throw new Error("self-drive expected");
+    expect(raw.markup).toBeGreaterThan(0);
+    expect(c.markup).toBe(0);
+    expect([...c.lines, ...c.discounts].reduce((s, l) => s + l.amount, 0)).toBe(c.total);
+    expect(c.total).toBe(raw.total);
+    expect(c.discounts.find((d) => d.code === "new_client")?.remark).toBe("5%");
+    expect(clientResult(c)).toEqual(c);
+    const t = quoteText(doc(FORM));
+    expect(t.toLowerCase()).not.toContain("mark-up");
+    expect(t).toContain(`${fmtAmount(c.lines[0].amount)}  Rental rate (1 day)`);
+    expect(t).toContain("Less 5% withholding tax");
+    expect(t).toContain(`${fmtAmount(raw.rentalPayable)}  Rental payable`);
+    expect(totalsFor({ result: raw })).toEqual(totalsFor({ result: c }));
+  });
+
+  it("the client result drops the standard rate behind a custom one", () => {
+    const raw = doc({ ...SD2_FORM, customRateOn: true, customRate: 100000 }).result;
+    const c = clientResult(raw);
+    expect(raw.service === "self_drive" && raw.standardRental).toBe(158000);
+    expect(c.service === "self_drive" && c.standardRental).toBeNull();
+    expect(c.lines[0].amount).toBe(100000);
+  });
+
+  it("With Driver values on an old form do not touch a Self-Drive price", () => {
+    const r = doc({ ...SD2_FORM, discount: 50000, markupOn: true, markupPct: 10, withholdingTax: true }).result;
+    expect(r).toEqual(doc(SD2_FORM).result);
+  });
+
+  it("results saved before custom pricing read as having none", () => {
+    const r = doc(SD2_FORM).result;
+    const legacy: Record<string, unknown> = { ...r, inputs: { ...r.inputs } };
+    for (const k of ["markup", "withholdingTax", "rentalPayable", "standardRental"]) delete legacy[k];
+    for (const k of ["customRate", "customRatePer", "discount", "markupBps", "withholdingTax"]) delete (legacy.inputs as Record<string, unknown>)[k];
+    expect(upgradeStoredResult(legacy)).toEqual(r);
+  });
+});
+
+describe("driver's meal on client documents", () => {
+  it("new forms take it from the hours; older forms keep the typed amount", () => {
+    const fuel = { gasoline: 6000, premium: 6500, diesel: 5800 };
+    expect(newQuoteForm("quick", fuel).mealMode).toBe("auto");
+    expect(quoteFormSchema.parse(WD1_FORM).mealMode).toBe("manual");
+  });
+
+  it("printed as a sentence in the copy text and the formal remarks; none without a meal", () => {
+    const d = doc({ ...WD1_FORM, wdDays: 3, mealMode: "auto" });
+    const note = "Total includes the driver's meal: ₱200.00 × 3 days = ₱600.00.";
+    expect(mealNote(d)).toBe(note);
+    expect(quoteText(d)).toContain(note);
+    expect(proposalRemarks(d)).toContain(note);
+    expect(mealNote(doc({ ...WD1_FORM, mealPerDay: 0 }))).toBeNull();
+    expect(mealNote(doc(SD2_FORM))).toBeNull();
   });
 });

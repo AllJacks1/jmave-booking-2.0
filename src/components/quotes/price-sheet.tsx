@@ -168,8 +168,27 @@ export function PriceLadder({ result: r }: { result: Result }) {
       {r.service === "self_drive" ? (
         <tbody>
           {r.discounts.length ? <Row label="Subtotal (before discounts)" centavos={r.subtotal} tier="minor" rule="heavy" /> : null}
-          <Row label="Rental total" centavos={r.total} tier="major" rule={r.discounts.length ? "hair" : "heavy"} />
-          <Note>The rental price after discounts.</Note>
+          {r.markup ? (
+            <>
+              <Row label={`Mark-up (${r.inputs.markupBps / 100}%)`} centavos={r.markup} tier="minor" rule={r.discounts.length ? "hair" : "heavy"} />
+              <Note>Hidden from the client: folded into the rental line.</Note>
+            </>
+          ) : null}
+          <Row label="Rental total" centavos={r.total} tier="major" rule={r.discounts.length || r.markup ? "hair" : "heavy"} />
+          <Note>{r.markup ? "The rental price after discounts and mark-up." : "The rental price after discounts."}</Note>
+          {r.standardRental !== null ? (
+            <>
+              <Row label="Standard rental (rate card)" centavos={r.standardRental} tier="minor" rule="hair" />
+              <Note>For comparison only: the rental line uses the custom rate. Hidden from the client.</Note>
+            </>
+          ) : null}
+          {r.withholdingTax ? (
+            <>
+              <Row label="Less 5% withholding tax" centavos={-r.withholdingTax} tier="minor" rule="hair" />
+              <Note>The client withholds this and gives BIR Form 2307.</Note>
+              <Row label="Rental payable" centavos={r.rentalPayable} tier="payment" rule="hair" />
+            </>
+          ) : null}
           {r.payable.terminalFees.rental ? <Row label={`Card fee on rental (${terminalFeePct(r.inputs)})`} centavos={r.payable.terminalFees.rental} tier="minor" rule="hair" /> : null}
           {r.payable.deposit ? (
             <>
@@ -220,7 +239,7 @@ export function PriceLadder({ result: r }: { result: Result }) {
           <Payable
             label="Total contract value"
             centavos={r.payable.totalContractValue}
-            note={`Rental total${r.payable.deposit ? " + deposit" : ""}${hasCardFees(r) ? " + card fees" : ""}. Equals due today + balance on release.`}
+            note={`${r.withholdingTax ? "Rental payable" : "Rental total"}${r.payable.deposit ? " + deposit" : ""}${hasCardFees(r) ? " + card fees" : ""}. Equals due today + balance on release.`}
           />
         ) : (
           <Payable

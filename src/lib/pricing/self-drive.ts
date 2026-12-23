@@ -13,13 +13,18 @@ import {
   timesRemark,
 } from "./common";
 import { selfDriveInputSchema, type SelfDriveInput, type SelfDriveParsed } from "./inputs";
-import { applyBps, remarkNumber, remarkPesos } from "./math";
+import { applyBps, mulDiv, remarkNumber, remarkPesos } from "./math";
 import { rewardsLines, type RewardsRedemption } from "./rewards";
 import type { RateCardData } from "./rate-card";
 import { addOnLines } from "./add-ons";
 import { bodyTypeLabel, rateKeyFor, vehicleCatalog } from "./catalog";
 import { blockTiersOf, hourTiersOf, tierKey } from "./hour-tiers";
 import { PricingInputError, type PriceLine, type PricingContext } from "./types";
+
+/** Expanded withholding tax a client deducts on a Self-Drive rental (5%). */
+export const SD_WITHHOLDING_TAX_BPS = 500;
+/** A custom monthly rate covers this many days; other lengths are pro-rated by day. */
+export const CUSTOM_MONTH_DAYS = 30;
 
 export type SelfDrivePayable = {
   terminalFees: { rental: number; reservation: number; deposit: number };
@@ -28,7 +33,7 @@ export type SelfDrivePayable = {
   deposit: number;
   /** Reservation fee (+ its terminal fee) + delivery fee, collected today. */
   dueToday: number;
-  /** Rental total + deposit + terminal fees. */
+  /** Rental payable (after withholding tax) + deposit + terminal fees. */
   totalContractValue: number;
   /** Total contract value − due today. */
   balanceOnRelease: number;
@@ -40,8 +45,16 @@ export type SelfDriveResult = {
   lines: PriceLine[];
   subtotal: number;
   discounts: PriceLine[];
-  /** Rental total = subtotal + discounts (discounts are negative). */
+  /** Rental total = subtotal + discounts (negative) + mark-up. */
   total: number;
+  /** Mark-up % of the rental total before mark-up; staff only (`foldSelfDriveForClient`). */
+  markup: number;
+  /** Rental total × 5% when the client withholds tax; 0 otherwise. */
+  withholdingTax: number;
+  /** Rental total − withholding tax. */
+  rentalPayable: number;
+  /** What the rate card would charge for the rental line; null without a custom rate. Staff only. */
+  standardRental: number | null;
   payable: SelfDrivePayable;
   /** Points redemption (pricing.md §4); deducted when the booking is confirmed. */
   rewards: RewardsRedemption | null;
@@ -73,7 +86,21 @@ export function priceSelfDrive(
 
   // 1. Rental rate
   const baseRate = sd.daily[key][tier];
-  if (input.promo === "CITY_SAVER" || input.promo === "CITY_SAVER_PLUS") {
+  const custom = input.customRate;
+  if (custom !== null) {
+    if (custom === 0) throw new PricingInputError("Enter the custom rental rate.");
+    if (input.customRatePer === "month") {
+      const amount = mulDiv([custom, days], [CUSTOM_MONTH_DAYS]);
+      lines.push(
+        line("rental", "Rental rate", amount, `${remarkPesos(custom)} per month ÷ ${CUSTOM_MONTH_DAYS} × ${remarkNumber(days)} days = ${remarkPesos(amount)}`),
+      );
+    } else {
+      lines.push(line("rental", "Rental rate", custom * days, timesRemark(custom, days, custom * days)));
+    }
+    if (input.sevenDayDiscount) warnings.push("7-day discount not applied: the rental rate is custom.");
+    if (input.promo !== "none") warnings.push("Promo not applied: the rental rate is custom.");
+    if (!input.clientIsRepeat) warnings.push("New client discount not applied: the rental rate is custom.");
+  } else if (input.promo === "CITY_SAVER" || input.promo === "CITY_SAVER_PLUS") {
     const flat = input.promo === "CITY_SAVER" ? sd.promos.citySaver : sd.promos.citySaverPlus;
     const name = input.promo === "CITY_SAVER" ? "City Saver" : "City Saver Plus";
     lines.push(line("rental", "Rental rate", flat, `${name} flat rate = ${remarkPesos(flat)}`));
@@ -163,18 +190,20 @@ export function priceSelfDrive(
 
   // Discounts (negative lines)
   const discounts: PriceLine[] = [];
-  if (input.promo === "APRIL_TIERED") {
+  if (custom === null && input.promo === "APRIL_TIERED") {
     const p = sd.promos.aprilTiered;
     const bps = days >= p.longFromDays ? p.longBps : p.shortBps;
     const amount = applyBps(rentalLine, bps);
     discounts.push(line("promo_april", "April promo", -amount, `${bps / 100}% of ${remarkPesos(rentalLine)}`));
   }
-  if (!input.clientIsRepeat) {
+  if (custom === null && !input.clientIsRepeat) {
     const amount = applyBps(rentalLine, sd.newClientDiscountBps);
     discounts.push(
       line("new_client", "New client discount", -amount, `${sd.newClientDiscountBps / 100}% of ${remarkPesos(rentalLine)}`),
     );
   }
+
+  if (input.discount > 0) discounts.push(line("discount", "Discount", -input.discount));
 
   let total = subtotal + sum(discounts);
   if (total < 0) {
@@ -191,6 +220,12 @@ export function priceSelfDrive(
   }
   warnings.push(...rw.warnings);
 
+  // Mark-up, then 5% withholding tax on the marked-up rental total (pricing.md §2.3).
+  const markup = applyBps(total, input.markupBps);
+  total += markup;
+  const withholdingTax = input.withholdingTax ? applyBps(total, SD_WITHHOLDING_TAX_BPS) : 0;
+  const rentalPayable = total - withholdingTax;
+
   // Payable block
   const m = input.paymentMethods;
   const terminalFees = {
@@ -199,7 +234,7 @@ export function priceSelfDrive(
     deposit: terminalFee(input.terminalFeeBps, input.deposit, m.deposit),
   };
   const totalContractValue =
-    total + input.deposit + terminalFees.rental + terminalFees.reservation + terminalFees.deposit;
+    rentalPayable + input.deposit + terminalFees.rental + terminalFees.reservation + terminalFees.deposit;
   const dueToday = input.reservationFee + terminalFees.reservation + input.deliveryFee;
 
   return {
@@ -209,6 +244,10 @@ export function priceSelfDrive(
     subtotal,
     discounts,
     total,
+    markup,
+    withholdingTax,
+    rentalPayable,
+    standardRental: custom === null ? null : baseRate * days,
     payable: {
       terminalFees,
       reservationFee: input.reservationFee,
@@ -220,5 +259,24 @@ export function priceSelfDrive(
     },
     rewards: rw.redemption,
     warnings,
+  };
+}
+
+/**
+ * The client never sees the mark-up or the standard rate: the mark-up is
+ * folded into the rental line and the subtotal (remark cleared, and "5% of
+ * <amount>" remarks lose the amount, which would give it away). The rental
+ * total already includes it. Idempotent.
+ */
+export function foldSelfDriveForClient(r: SelfDriveResult): SelfDriveResult {
+  if (!r.markup) return r.standardRental === null ? r : { ...r, standardRental: null };
+  const m = r.markup;
+  return {
+    ...r,
+    lines: r.lines.map((l) => (l.code === "rental" ? { ...l, amount: l.amount + m, remark: "" } : l)),
+    discounts: r.discounts.map((d) => ({ ...d, remark: d.remark.replace(/% of .*$/, "%") })),
+    subtotal: r.subtotal + m,
+    markup: 0,
+    standardRental: null,
   };
 }

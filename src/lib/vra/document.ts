@@ -196,7 +196,7 @@ export function sumColumns(...splits: ColumnSplit[]): ColumnSplit {
 
 /**
  * Quotation line codes per paper row. Negative quoted lines are discounts,
- * except the 2% withholding tax (BIR 2307), which goes on Other Charges.
+ * except the withholding tax (BIR 2307), which goes on Other Charges.
  */
 const QUOTE_ROWS: Record<string, keyof VraDoc["rows"]> = {
   rental: "rental",
@@ -207,7 +207,7 @@ const QUOTE_ROWS: Record<string, keyof VraDoc["rows"]> = {
   driver_last_day: "rental",
   driver_standby: "rental",
   additional_hours_driver: "rental",
-  // With Driver mark-up is hidden from the client: folded into the rental rate.
+  // The mark-up is hidden from the client: folded into the rental rate.
   markup: "rental",
   cdw: "cdw",
   carwash: "carwash",
@@ -336,7 +336,10 @@ export function buildVraDoc(input: VraInput): VraDoc {
   const kmAmount = sum(additionalHits.km);
   const lateAmount = sum(additionalHits.late);
   const rental = input.charges.find((c) => c.source === "quote" && c.code === "rental");
-  const rentalRate = rental ? (input.billedDays > 0 && rental.amount % input.billedDays === 0 ? rental.amount / input.billedDays : rental.amount) : null;
+  // Mark-up included, as in the rental row, so the form does not give it away.
+  const quotedMarkup = input.charges.find((c) => c.source === "quote" && c.code === "markup")?.amount ?? 0;
+  const rentalAmount = rental ? rental.amount + quotedMarkup : 0;
+  const rentalRate = rental ? (input.billedDays > 0 && rentalAmount % input.billedDays === 0 ? rentalAmount / input.billedDays : rentalAmount) : null;
   const downtimeAmount = sum(additionalHits.downtime);
   const additional: VraAdditional[] = [
     {

@@ -10,13 +10,21 @@ export * from "./inputs";
 export * from "./rate-card";
 export * from "./hour-tiers";
 export { EXPECTED_RATE_CARD_V1 } from "./expected-v1";
-export { priceSelfDrive, type SelfDriveResult, type SelfDrivePayable } from "./self-drive";
+export {
+  priceSelfDrive,
+  foldSelfDriveForClient,
+  CUSTOM_MONTH_DAYS,
+  SD_WITHHOLDING_TAX_BPS,
+  type SelfDriveResult,
+  type SelfDrivePayable,
+} from "./self-drive";
 export {
   priceWithDriver,
   hoursTierFor,
   distanceBand,
   foldMarkupForClient,
   nightMinutes,
+  suggestedMealPerDay,
   WD_HOURS_TIERS,
   WITHHOLDING_TAX_BPS,
   type WithDriverResult,

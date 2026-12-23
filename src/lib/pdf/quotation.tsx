@@ -23,6 +23,8 @@ import {
   type Totals,
   wdClientTotals,
   wdPayableLabel,
+  mealNote,
+  sdPayableLabel,
 } from "@/lib/quotes/document";
 import {
   CLOSING,
@@ -153,7 +155,7 @@ function EstimateBody({ doc }: { doc: QuoteDoc }) {
       </Section>
       <Section title="Charges">
         <ChargeTable rows={engineRows(doc)} />
-        <Ladder rows={ladder(totals, sd ? "Rental total" : wdPayableLabel(doc))} />
+        <Ladder rows={ladder(totals, sd ? sdPayableLabel(doc) : wdPayableLabel(doc))} />
       </Section>
       {sd && r.payable.deposit > 0 ? <Text style={{ marginBottom: 8 }}>Refundable security deposit upon release: {fmtPeso(r.payable.deposit)}</Text> : null}
       <Callout>{ESTIMATE_NOTE}</Callout>
@@ -258,6 +260,7 @@ function WithDriverBody({ doc }: { doc: QuoteDoc }) {
   if (r.service !== "with_driver") return null;
   const f = doc.form;
   const pkg = PACKAGE_DESCRIPTIONS[r.inputs.package];
+  const meal = mealNote(doc);
   const basis = PRICING_BASIS_LABELS[r.inputs.pricingBasis];
   return (
     <>
@@ -314,6 +317,7 @@ function WithDriverBody({ doc }: { doc: QuoteDoc }) {
       {/* Totals only, no charge lines: the old CLIENTS COPY WDRIVER showed none. */}
       <Section title="Total" keep>
         <Ladder rows={ladder(wdClientTotals(doc), wdPayableLabel(doc))} />
+        {meal ? <Text style={[s.note, { marginTop: 4 }]}>{meal}</Text> : null}
       </Section>
       <Section title="Supplemental charges" right="Not included in the total" keep>
         <Fields
