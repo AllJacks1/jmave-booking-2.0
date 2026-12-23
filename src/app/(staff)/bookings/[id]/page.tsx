@@ -64,7 +64,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
       <BookingActions
         id={b.id}
         events={allowedEvents(b.status)}
-        hasReservationFee={v.ledger.reservationFeePaid > 0}
+        hasReservationFee={v.ledger.reservationFeePaid > 0 || v.feeOnSibling}
         canConfirmWithoutRf={can(user, "bookings.confirm_without_rf")}
         availability={v.availability}
         vehicleId={b.vehicleId}
@@ -277,6 +277,22 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
                   )
                 }
               />
+              {v.trips.length > 1 ? (
+                <Info
+                  label={`Trip ${b.tripNo} of ${v.trips.length}`}
+                  value={
+                    <span className="flex flex-wrap gap-x-3">
+                      {v.trips
+                        .filter((t) => t.id !== b.id)
+                        .map((t) => (
+                          <Link key={t.id} className="code-id underline-offset-4 hover:underline" href={`/bookings/${t.id}`}>
+                            {t.number}
+                          </Link>
+                        ))}
+                    </span>
+                  }
+                />
+              ) : null}
               <Info label="Created" value={`${fmtDateTime(b.createdAt)} · ${v.createdByName ?? "—"}`} />
               <Info label="Confirmed" value={b.confirmedAt ? `${fmtDateTime(b.confirmedAt)} · ${v.confirmedByName ?? "—"}` : "—"} />
               {b.confirmWithoutRfReason ? <Info label="Confirmed without RF" value={b.confirmWithoutRfReason} /> : null}

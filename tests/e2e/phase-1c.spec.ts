@@ -238,3 +238,35 @@ test("custom Self-Drive pricing and the driver's meal in the quotation forms", a
   await page.getByLabel("Meal per day (₱)").fill("150");
   await expect(panel.getByRole("row", { name: /Meal.*₱150\.00/ })).toBeVisible();
 });
+
+test("combined quotation: add trips, one total, remove a trip", async ({ page }, info) => {
+  await signIn(page, SALES.email, SALES.password);
+  await page.goto("/quotes/new");
+  await enterSd2(page);
+  const tabs = page.getByTestId("trip-tabs");
+  const all = page.getByTestId("combined-panel");
+  await expect(all).toHaveCount(0);
+  await tabs.getByRole("button", { name: "Add trip" }).click();
+  // Trip 2 copies trip 1 and starts when it ends.
+  await expect(tabs.getByRole("button", { name: "Trip 2", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Release date")).toHaveValue("2026-11-23");
+  await expect(page.getByLabel("Return date")).toHaveValue("2026-11-24");
+  await page.getByLabel("Delivery fee (₱)").fill("0");
+  // No client = new client: 5% off each rental. Trip 1 2,191; trip 2 1,580 + 200 − 79 = 1,701; deposits 4,000.
+  await expect(all.getByRole("button", { name: /Trip 2.*₱1,701\.00/ })).toBeVisible();
+  await expect(all.getByTestId("combined-total")).toContainText("₱7,892.00");
+  await all.getByRole("button", { name: /^Trip 1/ }).click();
+  await expect(page.getByLabel("Release date")).toHaveValue("2026-11-22");
+  await expect(page.getByLabel("Delivery fee (₱)")).toHaveValue("490");
+  await page.screenshot({ path: info.outputPath("combined.png"), fullPage: true });
+  // The draft keeps both trips.
+  await expect(page.getByText(/^Draft saved/)).toBeVisible({ timeout: 15_000 });
+  await page.waitForURL(/\/quotes\/[0-9a-f-]{36}$/);
+  await page.reload();
+  await expect(all.getByTestId("combined-total")).toContainText("₱7,892.00");
+  // Removing trip 1 leaves trip 2 as an ordinary quotation.
+  await tabs.getByRole("button", { name: "Remove trip 1" }).click();
+  await expect(all).toHaveCount(0);
+  await expect(page.getByLabel("Release date")).toHaveValue("2026-11-23");
+  await expect(page.getByTestId("price-panel").getByRole("row", { name: /^Rental total ₱1,701\.00/ })).toBeVisible();
+});

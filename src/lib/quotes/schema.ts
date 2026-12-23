@@ -31,7 +31,8 @@ const method = z.enum(PAYMENT_METHODS).default("cash");
 
 export const REPEAT_MODES = ["auto", "repeat", "new"] as const;
 
-export const quoteFormSchema = z.object({
+/** One trip: everything a quotation of a single trip needs. */
+export const tripFormSchema = z.object({
   service: z.enum(SERVICES),
   // Client
   clientId: z.uuid().nullable().default(null),
@@ -130,6 +131,20 @@ export const quoteFormSchema = z.object({
   rewardsMode: z.enum(REWARDS_MODES).default("none"),
   rewardsPoints: z.number().int("Whole points").min(0, "Cannot be negative").max(100_000_000).default(0),
   rewardsHours: z.number().int("Whole hours").min(0, "Cannot be negative").max(240).default(0),
+});
+
+export type TripForm = z.output<typeof tripFormSchema>;
+export type TripFormInput = z.input<typeof tripFormSchema>;
+
+/** Trips on one combined quotation, trip 1 included. */
+export const MAX_TRIPS = 20;
+
+/**
+ * The quotation form: trip 1, plus the other trips of a combined quotation
+ * (formal only). Fields shared by all trips are read from trip 1 (trips.ts).
+ */
+export const quoteFormSchema = tripFormSchema.extend({
+  extraTrips: z.array(tripFormSchema).max(MAX_TRIPS - 1, `${MAX_TRIPS} trips at most`).default([]),
 });
 
 export type QuoteFormInput = z.input<typeof quoteFormSchema>;

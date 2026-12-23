@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { PRICING_BASIS_LABELS, SERVICE_AREA_LABELS, SERVICE_LABELS, WD_PACKAGE_LABELS } from "@/lib/pricing";
 import {
+  combinedTotals,
   durationText,
   excessHourText,
   fmtDate,
@@ -23,8 +24,14 @@ import {
   sdPayable,
   sdPayableLabel,
   totalsFor,
+  tripAmount,
+  tripExcessHours,
+  tripRoute,
+  tripSchedule,
+  tripTitle,
   wdClientTotals,
   wdPayableLabel,
+  type DocTrip,
   type QuoteDoc,
   type Totals,
 } from "@/lib/quotes/document";
@@ -111,7 +118,7 @@ function Money({ rows, field }: { rows: Totals; field?: string }) {
 
 type Row = { label: string; remark: string; amount: number; muted?: boolean };
 
-function Lines({ doc, rows }: { doc: QuoteDoc; rows?: Row[] }) {
+function Lines({ doc, rows }: { doc: Pick<QuoteDoc, "result">; rows?: Row[] }) {
   const r = doc.result;
   const list: Row[] = rows ?? [...r.lines, ...r.discounts].map((l) => ({ label: printedLabel(l, doc), remark: l.remark, amount: l.amount }));
   return (
@@ -171,6 +178,76 @@ function Status({ doc, pending, confirmed, bold = [] }: { doc: QuoteDoc; pending
       <p className="text-sm">
         <Rich text={ok ? confirmed : pending} bold={ok ? [] : bold} />
       </p>
+    </>
+  );
+}
+
+/** Combined quotation: every trip with its price, then the totals of all trips. */
+function CombinedSections({ doc, trips }: { doc: QuoteDoc; trips: DocTrip[] }) {
+  const r = doc.result;
+  const sd = r.service === "self_drive";
+  const packages = [...new Set(trips.flatMap((t) => (t.result.service === "with_driver" ? [t.result.inputs.package] : [])))];
+  return (
+    <>
+      <Section title={sd ? "Booking status" : "Reservation status"}>
+        <Status doc={doc} pending={sd ? SD_PENDING : WD_PENDING} confirmed={sd ? SD_CONFIRMED : WD_CONFIRMED} bold={sd ? [] : WD_EMPHASIS} />
+      </Section>
+      <Section title="Client">
+        <Grid items={[["Name", doc.clientName], ["Booking date", doc.issuedAt ? fmtDate(doc.issuedAt) : null]]} />
+      </Section>
+      {trips.map((t) => (
+        <Section key={t.no} title={tripTitle(t)}>
+          <div data-testid="doc-trip" className="flex flex-col gap-3">
+            <Grid
+              items={[
+                ["Schedule", tripSchedule(t)],
+                ["Car", t.vehicleLabel],
+                ["Duration", durationText(t)],
+                [sd ? "Authorized area of use" : "Route", tripRoute(t)],
+                ...(t.result.service === "with_driver"
+                  ? ([
+                      ["Trip type", `${WD_PACKAGE_LABELS[t.result.inputs.package]} · ${PRICING_BASIS_LABELS[t.result.inputs.pricingBasis]}`],
+                      ["Driver", [t.form.driverName || "To be assigned upon confirmation", t.form.driverContact].filter(Boolean).join(" · ")],
+                      ...(t.form.itinerary ? [["Itinerary", t.form.itinerary]] : []),
+                    ] as [string, ReactNode][])
+                  : ([["CDW", t.result.inputs.withCdw ? "With CDW" : "Without CDW"]] as [string, ReactNode][])),
+              ]}
+            />
+            {sd ? <Lines doc={t} /> : null}
+            <Money rows={[{ label: `Trip ${t.no} total`, amount: tripAmount(t) }]} />
+          </div>
+        </Section>
+      ))}
+      <Section title="Total for all trips">
+        <Money rows={combinedTotals(doc)} field={sd ? undefined : wdPayableLabel(doc)} />
+        {mealNote(doc) ? <p className="text-sm text-muted-foreground">{mealNote(doc)}</p> : null}
+      </Section>
+      {r.service === "self_drive" ? (
+        <Section title="Amounts payable">
+          <p className="text-sm text-muted-foreground">{PAYABLE_NOTE}</p>
+          <Money rows={[{ label: "Refundable security deposits", amount: r.payable.deposit }, ...(sdPayable(doc) ?? [])]} field="Total contract value" />
+          <p className="text-sm text-muted-foreground">{DEPOSIT_NOTE}</p>
+        </Section>
+      ) : (
+        <Section title="Supplemental charges (not included in the total)">
+          <Grid
+            items={[
+              ["Excess hour", tripExcessHours(trips)],
+              ["Night differential", NIGHT_DIFF_TEXT],
+              ["Parking and toll fees", "Actual cost"],
+              ["Incidental charges", "Actual cost"],
+            ]}
+          />
+        </Section>
+      )}
+      <Section title="Booking information">
+        <Bullets items={sd ? sdBookingInfo(validityHours(doc)) : wdBookingInfo(validityHours(doc))} bold={sd ? SD_EMPHASIS : []} />
+      </Section>
+      {packages.map((p) => (
+        <Section key={p} title={`Package: ${PACKAGE_DESCRIPTIONS[p].title}`}>
+          <p className="text-sm">{PACKAGE_DESCRIPTIONS[p].text}</p>
+        </Section>
+      ))}
     </>
   );
 }
@@ -245,6 +322,8 @@ export function QuoteDocView({ doc }: { doc: QuoteDoc }) {
           {r.service === "self_drive" && r.payable.deposit ? <p className="text-sm">Refundable security deposit upon release: {fmtPeso(r.payable.deposit)}</p> : null}
           <p className="rounded-sm bg-brand-soft px-3 py-2 text-sm">{ESTIMATE_NOTE}</p>
         </>
+      ) : doc.trips ? (
+        <CombinedSections doc={doc} trips={doc.trips} />
       ) : r.service === "self_drive" ? (
         <>
           <Section title="Booking status">

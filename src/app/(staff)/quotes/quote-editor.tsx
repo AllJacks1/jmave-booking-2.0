@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardCopyIcon, FileDownIcon, FileTextIcon, Loader2Icon, PrinterIcon, SaveIcon, SendIcon, TriangleAlertIcon } from "lucide-react";
+import { ClipboardCopyIcon, FileDownIcon, FileTextIcon, Loader2Icon, PlusIcon, PrinterIcon, SaveIcon, SendIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type Control, type FieldPath } from "react-hook-form";
@@ -34,7 +34,8 @@ import {
   type VehicleCatalog,
 } from "@/lib/pricing";
 import { durationText, fmtDayDate, fmtPeso, fmtTime, quoteText, type QuoteDoc } from "@/lib/quotes/document";
-import type { QuoteFormInput } from "@/lib/quotes/schema";
+import { MAX_TRIPS, type QuoteFormInput, type TripFormInput } from "@/lib/quotes/schema";
+import { addTrip, removeTrip } from "@/lib/quotes/trips";
 import type { PricePreview } from "@/lib/quotes/service";
 import { cn } from "@/lib/utils";
 import { TypeAvailabilityNote } from "@/components/bookings/type-availability-note";
@@ -91,6 +92,16 @@ export function QuoteEditor(props: Props) {
   const { control, setValue, getValues } = form;
   const values = useWatch({ control }) as QuoteFormInput;
   const service = values.service;
+  // Combined quotation: the trip cards edit one trip at a time (0 = trip 1, the form itself).
+  const [trip, setTrip] = useState(0);
+  /** Bumped when trips are added or removed, so the fields remount on the right trip. */
+  const [tripRev, setTripRev] = useState(0);
+  const tripCount = 1 + (values.extraTrips?.length ?? 0);
+  const active = Math.min(trip, tripCount - 1);
+  const tv: TripFormInput = active === 0 ? values : (values.extraTrips![active - 1] as TripFormInput);
+  /** Field path of the trip being edited. */
+  const p = (name: keyof TripFormInput) => (active === 0 ? name : `extraTrips.${active - 1}.${name}`) as FieldPath<QuoteFormInput>;
+  const categoryPath = p("category");
   const [client, setClient] = useState<PickedClient | null>(props.initialClient);
   const [preview, setPreview] = useState<PricePreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -116,7 +127,7 @@ export function QuoteEditor(props: Props) {
       setPricedKey(key);
       if (r.ok) {
         setPreview(r.data);
-        setPreviewError(r.data.error);
+        setPreviewError(null);
         if (r.data.client) setClient((c) => (c && c.id === r.data.client!.id ? { ...c, ...r.data.client!, isRepeat: r.data.client!.isRepeat } : c));
       } else {
         setPreview(null);
@@ -254,9 +265,18 @@ export function QuoteEditor(props: Props) {
     });
   }
 
+  const changeTrips = (next: QuoteFormInput, show: number) => {
+    form.reset(next, { keepDefaultValues: true });
+    setTripRev((n) => n + 1);
+    setTrip(show);
+  };
+  const tp = preview?.trips[active] ?? null;
+  /** Every trip prices: the quotation can be printed and issued. */
+  const ready = Boolean(preview && preview.trips.length === tripCount && preview.trips.every((t) => t.result));
+
   const blacklisted = client?.isBlacklisted ?? false;
-  const vehicle = vehicles.find((v) => v.id === values.vehicleId) ?? null;
-  const bodyType = (vehicle?.bodyType ?? values.bodyType) as BodyType;
+  const vehicle = (active === 0 && vehicles.find((v) => v.id === values.vehicleId)) || null;
+  const bodyType = (vehicle?.bodyType ?? tv.bodyType) as BodyType;
   const body = findBody(props.catalog, bodyType);
   const cats = useMemo(() => body?.categories.map((c) => c.key) ?? [], [body]);
   /** The body type also has a row without a category ("Standard"). */
@@ -264,14 +284,16 @@ export function QuoteEditor(props: Props) {
 
   // Keep the category valid for the body type.
   useEffect(() => {
-    const c = getValues("category");
-    if (cats.length === 0 && c !== null) setValue("category", null);
+    const c = getValues(categoryPath) as string | null;
+    if (cats.length === 0 && c !== null) setValue(categoryPath, null);
     if (cats.length > 0 && (c ? !cats.includes(c) : !baseRow)) {
-      setValue("category", baseRow ? null : cats.includes("primo") ? "primo" : cats[0]);
+      setValue(categoryPath, baseRow ? null : cats.includes("primo") ? "primo" : cats[0]);
     }
-  }, [bodyType, cats, baseRow, getValues, setValue]);
+  }, [bodyType, cats, baseRow, categoryPath, getValues, setValue]);
 
   const sd = service === "self_drive";
+  const sharedNote =
+    tripCount > 1 ? <p className="text-sm text-muted-foreground sm:col-span-2">Client type, mark-up and withholding tax apply to all trips.</p> : null;
 
   return (
     <div className="grid gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_420px] lg:pb-0">
@@ -283,9 +305,20 @@ export function QuoteEditor(props: Props) {
           </Alert>
         ) : null}
 
-        <Card>
+        {mode === "formal" ? (
+          <TripTabs
+            count={tripCount}
+            active={active}
+            problems={preview?.trips.map((t) => Boolean(t.error)) ?? []}
+            onSelect={setTrip}
+            onAdd={() => changeTrips(addTrip(getValues(), active), tripCount)}
+            onRemove={() => changeTrips(removeTrip(getValues(), active), Math.max(0, active - 1))}
+          />
+        ) : null}
+
+        <Card key={`vehicle-${active}-${tripRev}`}>
           <CardHeader>
-            <CardTitle>Service and vehicle</CardTitle>
+            <CardTitle>Service and vehicle{tripCount > 1 ? ` · trip ${active + 1}` : ""}</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2 sm:col-span-2">
@@ -313,7 +346,7 @@ export function QuoteEditor(props: Props) {
                 ))}
               </div>
             </div>
-            {values.vehicleId ? (
+            {active === 0 && values.vehicleId ? (
               // Quotations made before cars were assigned at confirm may still name one.
               <div className="flex flex-col gap-1 sm:col-span-2" data-testid="legacy-vehicle">
                 <Label>Car (from an earlier version)</Label>
@@ -328,7 +361,7 @@ export function QuoteEditor(props: Props) {
             ) : null}
             <Choice
               control={control}
-              name="bodyType"
+              name={p("bodyType")}
               label="Body type"
               disabled={!!vehicle?.bodyType}
               options={props.catalog.bodies.map((b) => ({ value: b.key, label: b.label }))}
@@ -336,13 +369,13 @@ export function QuoteEditor(props: Props) {
             />
             <Choice
               control={control}
-              name="category"
+              name={p("category")}
               label="Category"
               disabled={cats.length === 0}
               options={(body?.categories ?? []).map((c) => ({ value: c.key, label: !sd && c.key === "budgetmile" ? "Regular (Budgetmile)" : c.label }))}
               noneLabel={cats.length === 0 || baseRow ? "Standard" : undefined}
             />
-            {mode === "formal" ? <TypeAvailabilityNote availability={preview?.availability ?? null} className="sm:col-span-2" /> : null}
+            {mode === "formal" ? <TypeAvailabilityNote availability={tp?.availability ?? null} className="sm:col-span-2" /> : null}
             {mode === "quick" ? (
               <TextField control={control} name="clientName" label="Client name (optional)" autoComplete="off" />
             ) : null}
@@ -421,32 +454,35 @@ export function QuoteEditor(props: Props) {
           </Card>
         )}
 
-        <Card>
+        <Card key={`schedule-${active}-${tripRev}`}>
           <CardHeader>
-            <CardTitle>{sd ? "Schedule and area" : "Trip"}</CardTitle>
+            <CardTitle>
+              {sd ? "Schedule and area" : "Trip"}
+              {tripCount > 1 ? ` · trip ${active + 1}` : ""}
+            </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
-            <TextField control={control} name="startDate" label={sd ? "Release date" : "Pick-up date"} type="date" />
-            <TextField control={control} name="startTime" label={sd ? "Release time" : "Pick-up time"} type="time" />
+            <TextField control={control} name={p("startDate")} label={sd ? "Release date" : "Pick-up date"} type="date" />
+            <TextField control={control} name={p("startTime")} label={sd ? "Release time" : "Pick-up time"} type="time" />
             {sd ? (
               <>
-                <TextField control={control} name="endDate" label="Return date" type="date" />
-                <TextField control={control} name="endTime" label="Return time" type="time" />
+                <TextField control={control} name={p("endDate")} label="Return date" type="date" />
+                <TextField control={control} name={p("endTime")} label="Return time" type="time" />
               </>
             ) : (
               <>
-                <TextField control={control} name="endTime" label="End time (each day)" type="time" />
-                <NumberField control={control} name="wdDays" label="Days" />
+                <TextField control={control} name={p("endTime")} label="End time (each day)" type="time" />
+                <NumberField control={control} name={p("wdDays")} label="Days" />
               </>
             )}
-            {sd && mode === "formal" ? <TextField control={control} name="areaFrom" label="Area of use: from" /> : null}
-            <TextField control={control} name="destination" label={sd ? (mode === "formal" ? "Area of use: to (destination)" : "Destination") : "Destination / service area"} />
+            {sd && mode === "formal" ? <TextField control={control} name={p("areaFrom")} label="Area of use: from" /> : null}
+            <TextField control={control} name={p("destination")} label={sd ? (mode === "formal" ? "Area of use: to (destination)" : "Destination") : "Destination / service area"} />
             {!sd && mode === "formal" ? (
               <>
-                <TextField control={control} name="pickupPlace" label="Pick-up place" />
-                <TextField control={control} name="dropoffPlace" label="Drop-off place" />
+                <TextField control={control} name={p("pickupPlace")} label="Pick-up place" />
+                <TextField control={control} name={p("dropoffPlace")} label="Drop-off place" />
                 <div className="sm:col-span-2">
-                  <TextareaField control={control} name="itinerary" label="Itinerary" rows={2} />
+                  <TextareaField control={control} name={p("itinerary")} label="Itinerary" rows={2} />
                 </div>
               </>
             ) : null}
@@ -454,78 +490,82 @@ export function QuoteEditor(props: Props) {
               <>
                 <Choice
                   control={control}
-                  name="scheduleMode"
+                  name={p("scheduleMode")}
                   label="Days and hours"
                   options={[
                     { value: "auto", label: "From dates" },
                     { value: "manual", label: "Set by hand" },
                   ]}
                   description={
-                    preview?.schedule && values.scheduleMode === "auto"
-                      ? `${preview.schedule.days} day(s), ${preview.schedule.hoursTier}h${preview.schedule.additionalHoursBlock ? ` + ${preview.schedule.additionalHoursBlock}h block` : ""}`
+                    tp?.schedule && tv.scheduleMode === "auto"
+                      ? `${tp.schedule.days} day(s), ${tp.schedule.hoursTier}h${tp.schedule.additionalHoursBlock ? ` + ${tp.schedule.additionalHoursBlock}h block` : ""}`
                       : undefined
                   }
                 />
-                {values.scheduleMode === "manual" ? (
+                {tv.scheduleMode === "manual" ? (
                   <>
-                    <NumberField control={control} name="days" label="Days" />
-                    <Choice control={control} name="hoursTier" label="Hours" parse={Number} options={tierOptions(props.hourTiers.selfDrive, false)} />
-                    <Choice control={control} name="additionalHoursBlock" label="Additional hours block" parse={Number} noneLabel="None" options={tierOptions(props.hourTiers.selfDrive, true)} />
+                    <NumberField control={control} name={p("days")} label="Days" />
+                    <Choice control={control} name={p("hoursTier")} label="Hours" parse={Number} options={tierOptions(props.hourTiers.selfDrive, false)} />
+                    <Choice control={control} name={p("additionalHoursBlock")} label="Additional hours block" parse={Number} noneLabel="None" options={tierOptions(props.hourTiers.selfDrive, true)} />
                   </>
                 ) : null}
-                <NumberField control={control} name="extensionHours" label="Hourly extension (hours)" />
+                <NumberField control={control} name={p("extensionHours")} label="Hourly extension (hours)" />
                 <Choice
                   control={control}
-                  name="otPremiumSlot"
+                  name={p("otPremiumSlot")}
                   label="OT premium"
-                  options={[{ value: "auto", label: `From times${preview?.schedule ? ` (${OT_SLOT_LABELS[preview.schedule.otSlot]})` : ""}` }, ...opts(OT_SLOT_LABELS)]}
+                  options={[{ value: "auto", label: `From times${tp?.schedule ? ` (${OT_SLOT_LABELS[tp.schedule.otSlot]})` : ""}` }, ...opts(OT_SLOT_LABELS)]}
                 />
               </>
             ) : null}
           </CardContent>
         </Card>
 
-        <Card>
+        <Card key={`charges-${active}-${tripRev}`}>
           <CardHeader>
-            <CardTitle>{mode === "quick" ? "Key extras" : "Charges"}</CardTitle>
+            <CardTitle>
+              {mode === "quick" ? "Key extras" : "Charges"}
+              {tripCount > 1 ? ` · trip ${active + 1}` : ""}
+            </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
-            <NumberField control={control} name="oneWayDistanceKm" label="One-way distance (km)" step="0.1" />
+            <NumberField control={control} name={p("oneWayDistanceKm")} label="One-way distance (km)" step="0.1" />
             {sd ? (
               <>
-                <PesoField control={control} name="deliveryFee" label="Delivery fee (₱)" emptyAs={0} />
-                {mode === "formal" ? <PesoField control={control} name="pickupFee" label="Pick-up fee (₱)" emptyAs={0} /> : null}
+                <PesoField control={control} name={p("deliveryFee")} label="Delivery fee (₱)" emptyAs={0} />
+                {mode === "formal" ? <PesoField control={control} name={p("pickupFee")} label="Pick-up fee (₱)" emptyAs={0} /> : null}
                 <div className="flex flex-col gap-3 sm:col-span-2">
-                  <SwitchField control={control} name="withCdw" label="With CDW" />
+                  <SwitchField control={control} name={p("withCdw")} label="With CDW" />
                   {mode === "quick" ? <SwitchField control={control} name="withReservationFee" label={`Reservation fee (${fmtPeso(values.reservationFee ?? 0)})`} /> : null}
                   {mode === "formal" ? (
                     <>
-                      <SwitchField control={control} name="includeFuel" label="Include estimated fuel" />
-                      <SwitchField control={control} name="beyondOperatingHours" label="Beyond operating hours (10:01 PM – 5:29 AM)" />
-                      <SwitchField control={control} name="sevenDayDiscount" label="7-day discount" />
+                      <SwitchField control={control} name={p("includeFuel")} label="Include estimated fuel" />
+                      <SwitchField control={control} name={p("beyondOperatingHours")} label="Beyond operating hours (10:01 PM – 5:29 AM)" />
+                      <SwitchField control={control} name={p("sevenDayDiscount")} label="7-day discount" />
                     </>
                   ) : null}
                 </div>
                 {mode === "formal" ? (
                   <>
-                    <Choice control={control} name="promo" label="Promo" options={opts(SD_PROMO_LABELS)} />
-                    <SwitchField control={control} name="customRateOn" label="Custom rental rate" description="Replaces the rate card's daily rate." />
-                    {values.customRateOn ? (
+                    <Choice control={control} name={p("promo")} label="Promo" options={opts(SD_PROMO_LABELS)} />
+                    <SwitchField control={control} name={p("customRateOn")} label="Custom rental rate" description="Replaces the rate card's daily rate." />
+                    {tv.customRateOn ? (
                       <>
-                        <PesoField control={control} name="customRate" label="Custom rate (₱)" emptyAs={0} />
+                        <PesoField control={control} name={p("customRate")} label="Custom rate (₱)" emptyAs={0} />
                         <Choice
                           control={control}
-                          name="customRatePer"
+                          name={p("customRatePer")}
                           label="Rate is"
                           options={opts(CUSTOM_RATE_PERIOD_LABELS)}
                           description="A monthly rate is pro-rated by day."
                         />
                         <div className="sm:col-span-2">
-                          <TextareaField control={control} name="customRateReason" label="Reason for the custom rate (staff only)" description="Required to issue. Kept in the audit log." rows={2} />
+                          <TextareaField control={control} name={p("customRateReason")} label="Reason for the custom rate (staff only)" description="Required to issue. Kept in the audit log." rows={2} />
                         </div>
                       </>
                     ) : null}
-                    <PesoField control={control} name="sdDiscount" label="Less discount (₱)" emptyAs={0} />
+                    <PesoField control={control} name={p("sdDiscount")} label="Less discount (₱)" emptyAs={0} />
+                    {sharedNote}
                     <SwitchField control={control} name="sdMarkupOn" label="Add mark-up" description="Hidden from the client: folded into the price." />
                     {/* Stays visible while out of range, so a hidden value cannot block pricing and saves. */}
                     {values.sdMarkupOn || !((values.sdMarkupPct ?? 0) >= 0 && (values.sdMarkupPct ?? 0) <= 100) ? <NumberField control={control} name="sdMarkupPct" label="Mark-up (% of rental total)" step="0.5" /> : null}
@@ -535,32 +575,32 @@ export function QuoteEditor(props: Props) {
               </>
             ) : (
               <>
-                <Choice control={control} name="pricingBasis" label="Pricing basis" options={opts(PRICING_BASIS_LABELS)} />
+                <Choice control={control} name={p("pricingBasis")} label="Pricing basis" options={opts(PRICING_BASIS_LABELS)} />
                 <Choice
                   control={control}
-                  name="mealMode"
+                  name={p("mealMode")}
                   label="Driver's meal"
                   options={[
                     {
                       value: "auto",
-                      label: preview?.result?.service === "with_driver" ? `From hours (${fmtPeso(suggestedMealPerDay(preview.result.hoursTier))} per day)` : "From hours",
+                      label: tp?.result?.service === "with_driver" ? `From hours (${fmtPeso(suggestedMealPerDay(tp.result.hoursTier))} per day)` : "From hours",
                     },
                     { value: "manual", label: "Set by hand" },
                   ]}
                 />
-                {values.mealMode === "auto" ? null : (
-                  <PesoField control={control} name="mealPerDay" label="Meal per day (₱)" emptyAs={0} description="Suggested: 8h ₱100, 10–12h ₱200, 24h ₱300. ₱0 = no meal." />
+                {tv.mealMode === "auto" ? null : (
+                  <PesoField control={control} name={p("mealPerDay")} label="Meal per day (₱)" emptyAs={0} description="Suggested: 8h ₱100, 10–12h ₱200, 24h ₱300. ₱0 = no meal." />
                 )}
                 {mode === "formal" ? (
                   <>
-                    <Choice control={control} name="package" label="Trip type" options={opts(WD_PACKAGE_LABELS)} />
-                    <Choice control={control} name="drivingTerm" label="Driving term" options={opts(DRIVING_TERM_LABELS)} />
-                    <Choice control={control} name="driverRateMode" label="Driver rate" options={opts(DRIVER_RATE_MODE_LABELS)} />
-                    <Choice control={control} name="wdAdditionalHoursBlock" label="Additional hours block" parse={Number} noneLabel="None" options={tierOptions(props.hourTiers.withDriver, true)} />
-                    <Choice control={control} name="serviceArea" label="Service area (15+ days)" options={opts(SERVICE_AREA_LABELS)} />
+                    <Choice control={control} name={p("package")} label="Trip type" options={opts(WD_PACKAGE_LABELS)} />
+                    <Choice control={control} name={p("drivingTerm")} label="Driving term" options={opts(DRIVING_TERM_LABELS)} />
+                    <Choice control={control} name={p("driverRateMode")} label="Driver rate" options={opts(DRIVER_RATE_MODE_LABELS)} />
+                    <Choice control={control} name={p("wdAdditionalHoursBlock")} label="Additional hours block" parse={Number} noneLabel="None" options={tierOptions(props.hourTiers.withDriver, true)} />
+                    <Choice control={control} name={p("serviceArea")} label="Service area (15+ days)" options={opts(SERVICE_AREA_LABELS)} />
                     <Choice
                       control={control}
-                      name="event"
+                      name={p("event")}
                       label="Event"
                       options={[
                         { value: "auto", label: "From holiday list" },
@@ -578,12 +618,13 @@ export function QuoteEditor(props: Props) {
                         { value: "corporate", label: "Corporate" },
                       ]}
                     />
+                    {sharedNote}
                     <SwitchField control={control} name="markupOn" label="Add mark-up" description="Hidden from the client: folded into the price." />
                     {/* Stays visible while out of range, so a hidden value cannot block pricing and saves. */}
                     {values.markupOn || !((values.markupPct ?? 0) >= 0 && (values.markupPct ?? 0) <= 100) ? <NumberField control={control} name="markupPct" label="Mark-up (% of grand total)" step="0.5" /> : null}
                     <SwitchField control={control} name="withholdingTax" label="Less 2% withholding tax" description="Client withholds 2% of the grand total." />
-                    <PesoField control={control} name="accommodationPerDay" label="Accommodation per day (₱)" emptyAs={0} />
-                    <PesoField control={control} name="discount" label="Less discount (₱)" emptyAs={0} />
+                    <PesoField control={control} name={p("accommodationPerDay")} label="Accommodation per day (₱)" emptyAs={0} />
+                    <PesoField control={control} name={p("discount")} label="Less discount (₱)" emptyAs={0} />
                   </>
                 ) : null}
               </>
@@ -591,7 +632,7 @@ export function QuoteEditor(props: Props) {
             <AddOnChecks
               key={sd ? "sd" : "wd"}
               control={control}
-              name={sd ? "sdAddOns" : "wdAddOns"}
+              name={p(sd ? "sdAddOns" : "wdAddOns")}
               list={sd ? props.addOns.selfDrive : props.addOns.withDriver}
             />
           </CardContent>
@@ -601,11 +642,11 @@ export function QuoteEditor(props: Props) {
           <>
             <Card>
               <CardHeader>
-                <CardTitle>Payment</CardTitle>
+                <CardTitle>Payment{tripCount > 1 ? " · all trips" : ""}</CardTitle>
               </CardHeader>
               <CardContent className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <SwitchField control={control} name="withReservationFee" label="Ask for a reservation fee" />
+                  <SwitchField control={control} name="withReservationFee" label="Ask for a reservation fee" description={tripCount > 1 ? "One fee for the whole quotation, recorded on trip 1." : undefined} />
                 </div>
                 {values.withReservationFee !== false ? (
                   <>
@@ -616,7 +657,7 @@ export function QuoteEditor(props: Props) {
                 <Choice control={control} name="rentalMethod" label="Rental paid by" options={METHODS} />
                 {sd ? (
                   <>
-                    <PesoField control={control} name="deposit" label="Security deposit (₱)" emptyAs={0} />
+                    <PesoField key={`deposit-${active}-${tripRev}`} control={control} name={p("deposit")} label={tripCount > 1 ? `Security deposit, trip ${active + 1} (₱)` : "Security deposit (₱)"} emptyAs={0} />
                     <Choice control={control} name="depositMethod" label="Deposit paid by" options={METHODS} />
                   </>
                 ) : null}
@@ -631,13 +672,13 @@ export function QuoteEditor(props: Props) {
               <RewardsCard control={control} preview={preview} rewardsMode={values.rewardsMode ?? "none"} hasClient={Boolean(values.clientId)} />
             ) : null}
             {!sd ? (
-              <Card>
+              <Card key={`driver-${active}-${tripRev}`}>
                 <CardHeader>
-                  <CardTitle>Driver</CardTitle>
+                  <CardTitle>Driver{tripCount > 1 ? ` · trip ${active + 1}` : ""}</CardTitle>
                 </CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2">
-                  <TextField control={control} name="driverName" label="Driver name" description="Blank = “To be assigned upon confirmation”." />
-                  <TextField control={control} name="driverContact" label="Driver contact" />
+                  <TextField control={control} name={p("driverName")} label="Driver name" description="Blank = “To be assigned upon confirmation”." />
+                  <TextField control={control} name={p("driverContact")} label="Driver contact" />
                 </CardContent>
               </Card>
             ) : null}
@@ -654,7 +695,15 @@ export function QuoteEditor(props: Props) {
       </form>
 
       <div className="flex flex-col gap-4 lg:sticky lg:top-18 lg:h-fit">
-        <PricePanel preview={preview} error={previewError} pricing={pricing} sd={sd} estimate={mode === "quick"} />
+        <PricePanel
+          preview={preview && tp ? { ...preview, ...tp } : null}
+          error={previewError ?? tp?.error ?? null}
+          pricing={pricing}
+          sd={sd}
+          estimate={mode === "quick"}
+          title={tripCount > 1 ? `Trip ${active + 1} of ${tripCount}` : undefined}
+        />
+        {tripCount > 1 ? <CombinedPanel preview={preview} active={active} pricing={pricing} onSelect={setTrip} /> : null}
         <Card>
           <CardContent className="flex flex-col gap-2">
             {mode === "quick" ? (
@@ -689,18 +738,18 @@ export function QuoteEditor(props: Props) {
                   type="button"
                   size="lg"
                   onClick={() => (blacklisted ? setOverrideOpen(true) : issue())}
-                  disabled={!preview?.result || !client || !!busy || (blacklisted && !canOverrideBlacklist)}
+                  disabled={!ready || !client || !!busy || (blacklisted && !canOverrideBlacklist)}
                 >
                   {busy === "issue" ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
                   Issue quotation
                 </Button>
                 {!client ? <p className="text-xs text-muted-foreground">Choose or add a client to issue.</p> : null}
                 <div className="grid grid-cols-2 gap-2" role="group" aria-label="Draft PDFs">
-                  <Button type="button" variant="secondary" onClick={() => pdf({ print: true })} disabled={!preview?.result || !!busy} title="Client copy, marked DRAFT">
+                  <Button type="button" variant="secondary" onClick={() => pdf({ print: true })} disabled={!ready || !!busy} title="Client copy, marked DRAFT">
                     {busy === "pdf" ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
                     Print draft
                   </Button>
-                  <Button type="button" variant="secondary" onClick={() => pdf()} disabled={!preview?.result || !!busy} title="Download the client copy, marked DRAFT">
+                  <Button type="button" variant="secondary" onClick={() => pdf()} disabled={!ready || !!busy} title="Download the client copy, marked DRAFT">
                     <FileDownIcon />
                     Draft PDF
                   </Button>
@@ -709,7 +758,7 @@ export function QuoteEditor(props: Props) {
                     variant="outline"
                     className="col-span-2"
                     onClick={() => pdf({ formal: true, print: true })}
-                    disabled={!preview?.result || !!busy}
+                    disabled={!ready || !!busy}
                     title="Formal quotation letter with Annex A, marked DRAFT"
                   >
                     <FileTextIcon />
@@ -725,10 +774,103 @@ export function QuoteEditor(props: Props) {
         </Card>
       </div>
 
-      {preview?.result ? <MobileTotal result={preview.result} /> : null}
+      {preview?.combined ? <MobileTotal result={preview.combined} trips={tripCount} /> : preview?.result && tripCount === 1 ? <MobileTotal result={preview.result} /> : null}
 
       <OverrideDialog open={overrideOpen} onOpenChange={setOverrideOpen} busy={busy === "issue"} onConfirm={(reason) => issue(reason)} />
     </div>
+  );
+}
+
+/** Trips of the quotation. One trip is an ordinary quotation; adding one makes it a combined quotation. */
+function TripTabs({
+  count,
+  active,
+  problems,
+  onSelect,
+  onAdd,
+  onRemove,
+}: {
+  count: number;
+  active: number;
+  problems: boolean[];
+  onSelect: (i: number) => void;
+  onAdd: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-md bg-card p-2 ring-1 ring-border" role="group" aria-label="Trips" data-testid="trip-tabs">
+      {count > 1
+        ? Array.from({ length: count }, (_, i) => (
+            <Button key={i} type="button" size="sm" variant={i === active ? "default" : "outline"} aria-pressed={i === active} onClick={() => onSelect(i)}>
+              {problems[i] ? <TriangleAlertIcon aria-label="Needs attention" /> : null}
+              Trip {i + 1}
+            </Button>
+          ))
+        : null}
+      <Button type="button" size="sm" variant="outline" onClick={onAdd} disabled={count >= MAX_TRIPS}>
+        <PlusIcon />
+        Add trip
+      </Button>
+      {count > 1 ? (
+        <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={onRemove}>
+          <Trash2Icon />
+          Remove trip {active + 1}
+        </Button>
+      ) : (
+        <p className="text-xs text-muted-foreground">Several trips on one quotation: one number, one total.</p>
+      )}
+    </div>
+  );
+}
+
+/** Price of every trip and the total of a combined quotation. */
+function CombinedPanel({ preview, active, pricing, onSelect }: { preview: PricePreview | null; active: number; pricing: boolean; onSelect: (i: number) => void }) {
+  const c = preview?.combined ?? null;
+  const total = (r: NonNullable<PricePreview["result"]>) => (r.service === "self_drive" ? r.total : r.grandTotal);
+  return (
+    <section aria-label="All trips" aria-busy={pricing} className="overflow-hidden rounded-md bg-card ring-1 ring-border" data-testid="combined-panel">
+      <h2 className="label-caps border-b border-border px-5 py-3">All trips</h2>
+      <ul>
+        {(preview?.trips ?? []).map((t, i) => (
+          <li key={i} className="border-b border-border">
+            <button type="button" onClick={() => onSelect(i)} aria-current={i === active} className={cn("flex w-full items-baseline justify-between gap-3 px-5 py-2.5 text-left text-sm hover:bg-muted", i === active && "font-semibold")}>
+              <span>
+                Trip {i + 1}
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {t.vehicleLabel}
+                  {t.startAt ? ` · ${fmtDayDate(new Date(t.startAt))}` : ""}
+                </span>
+              </span>
+              {t.result ? <Money centavos={total(t.result)} /> : <span className="text-negative">{t.error ?? "No price"}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {c ? (
+        <dl className="flex flex-col gap-1 bg-brand px-5 py-3 text-brand-foreground">
+          <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
+            <dt>{c.service === "self_drive" ? "Rental total" : "Grand total"}</dt>
+            <dd>
+              <Money centavos={total(c)} />
+            </dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
+            <dt>Due today</dt>
+            <dd>
+              <Money centavos={c.payable.dueToday} />
+            </dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 font-bold" data-testid="combined-total">
+            <dt>{c.service === "self_drive" ? "Total contract value" : c.withholdingTax ? "Amount payable" : "To pay"}</dt>
+            <dd>
+              <Money centavos={c.service === "self_drive" ? c.payable.totalContractValue : c.amountPayable} className="font-display text-3xl leading-none" />
+            </dd>
+          </div>
+        </dl>
+      ) : (
+        <p className="px-5 py-3 text-sm text-muted-foreground">The total shows when every trip has a price.</p>
+      )}
+    </section>
   );
 }
 
@@ -822,7 +964,7 @@ function RewardsCard({
 }
 
 /** Add-on fees of the rate card as checkboxes (one line each, per booking). Ticked keys the card no longer has stay listed so they can be unticked. */
-function AddOnChecks({ control, name, list }: { control: Control<QuoteFormInput>; name: "sdAddOns" | "wdAddOns"; list: AddOn[] }) {
+function AddOnChecks({ control, name, list }: { control: Control<QuoteFormInput>; name: FieldPath<QuoteFormInput>; list: AddOn[] }) {
   return (
     <Controller
       control={control}
@@ -909,7 +1051,7 @@ function Choice({
 }
 
 /** Phone: the amount that matters stays on screen while the form scrolls. */
-function MobileTotal({ result: r }: { result: NonNullable<PricePreview["result"]> }) {
+function MobileTotal({ result: r, trips }: { result: NonNullable<PricePreview["result"]>; trips?: number }) {
   const sd = r.service === "self_drive";
   return (
     <div
@@ -918,7 +1060,7 @@ function MobileTotal({ result: r }: { result: NonNullable<PricePreview["result"]
     >
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-bold">
-          {sd ? "Self-Drive" : "With Driver"} · {durationText({ result: r } as Pick<QuoteDoc, "result">)}
+          {sd ? "Self-Drive" : "With Driver"} · {trips ? `${trips} trips` : durationText({ result: r } as Pick<QuoteDoc, "result">)}
         </p>
         <p className="text-xs font-medium">{sd ? "Total contract value" : r.withholdingTax ? "Amount payable" : "Grand total"}</p>
         <Money centavos={sd ? r.payable.totalContractValue : r.amountPayable} className="font-display text-2xl leading-none" />
@@ -958,12 +1100,15 @@ export function PricePanel({
   pricing,
   sd,
   estimate,
+  title,
 }: {
   preview: PricePreview | null;
   error: string | null;
   pricing: boolean;
   sd: boolean;
   estimate?: boolean;
+  /** Which trip of a combined quotation this is. */
+  title?: string;
 }) {
   const r = preview?.result ?? null;
   return (
@@ -976,7 +1121,7 @@ export function PricePanel({
     >
       <ServiceBand service={r?.service ?? (sd ? "self_drive" : "with_driver")}>
         {pricing ? <Loader2Icon className="size-4 animate-spin" aria-label="Pricing" /> : null}
-        <span>{estimate ? "Estimate" : "Quotation"}</span>
+        <span>{title ?? (estimate ? "Estimate" : "Quotation")}</span>
       </ServiceBand>
       {r && preview ? <SheetFacts facts={factsFor(preview, r)} /> : null}
       {error || r?.warnings.length ? (

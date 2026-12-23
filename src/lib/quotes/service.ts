@@ -8,7 +8,7 @@ import { newShareToken } from "./share-token";
 import { can } from "@/lib/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
 import { nextQuotationNumber } from "@/lib/numbering";
-import { BUILT_IN_CATALOG, categoryLabel, PricingInputError, rateCardDataSchema, vehicleCatalog, type BodyType, type Category, type RateCardData, type VehicleCatalog } from "@/lib/pricing";
+import { BUILT_IN_CATALOG, categoryLabel, combineResults, PricingInputError, rateCardDataSchema, vehicleCatalog, type BodyType, type Category, type RateCardData, type VehicleCatalog } from "@/lib/pricing";
 import { searchClients } from "@/lib/clients/service";
 import { checkTypeAvailability, type TypeAvailability } from "@/lib/bookings/type-availability";
 import { catalogOfCard, holidayDates } from "@/lib/rates/service";
@@ -23,11 +23,13 @@ import {
   effectiveStatus,
   vehicleLabel,
   type Business,
+  type DocTrip,
   type EffectiveStatus,
   type QuoteDoc,
   type QuoteSnapshot,
 } from "./document";
-import { priceQuote, redemptionOf, upgradeStoredResult, type PricedQuote, type QuoteResult } from "./engine";
+import { priceTrips, redemptionOf, type PricedQuote, type QuoteResult } from "./engine";
+import { storedTrips, tripForms, type StoredTrip } from "./trips";
 import {
   issueSchema,
   markLostSchema,
@@ -38,6 +40,7 @@ import {
   type ClientHit,
   type QuoteForm,
   type QuoteListQuery,
+  type TripForm,
   upgradeStoredForm,
 } from "./schema";
 
@@ -99,17 +102,21 @@ async function loadContext(executor: DbOrTx, form: QuoteForm): Promise<Loaded> {
   return { card, client, vehicle, holidays, terminalFeeBps: terminalFeeBpsOf(settings) };
 }
 
-function price(form: QuoteForm, l: Loaded): PricedQuote {
-  return priceQuote(form, { card: l.card.data, holidays: l.holidays, client: l.client, vehicle: l.vehicle, terminalFeeBps: l.terminalFeeBps });
+/** Trip 1 with the total of all trips, and the other trips of a combined quotation. */
+type Priced = PricedQuote & { extra: PricedQuote[] };
+
+function price(form: QuoteForm, l: Loaded): Priced {
+  const [first, ...extra] = priceTrips(tripForms(form), { card: l.card.data, holidays: l.holidays, client: l.client, vehicle: l.vehicle, terminalFeeBps: l.terminalFeeBps });
+  return { ...first, total: [first, ...extra].reduce((s, t) => s + t.total, 0), extra };
 }
 
 /** Price or return the engine's message (bad input is not a server error). */
-function tryPrice(form: QuoteForm, l: Loaded): { priced: PricedQuote | null; error: string | null } {
+function tryPrice(form: QuoteForm, l: Loaded): { priced: Priced | null; error: string | null } {
   try {
     return { priced: price(form, l), error: null };
   } catch (e) {
     if (e instanceof PricingInputError) return { priced: null, error: e.message };
-    if (e instanceof Error && /^Invalid (date|time)/.test(e.message)) return { priced: null, error: e.message };
+    if (e instanceof Error && /^(Trip \d+: )?Invalid (date|time)/.test(e.message)) return { priced: null, error: e.message };
     throw e;
   }
 }
@@ -124,7 +131,10 @@ function snapshotOf(form: QuoteForm, l: Loaded, consultantName: string | null): 
 }
 
 /** Columns derived from a priced (or unpriced) form. */
-function derivedColumns(form: QuoteForm, l: Loaded, priced: PricedQuote | null) {
+function derivedColumns(form: QuoteForm, l: Loaded, priced: Priced | null) {
+  const extraTrips = (priced?.extra ?? []).map(
+    (t): StoredTrip => ({ result: t.result, startAt: t.startAt.toISOString(), endAt: t.endAt.toISOString(), bodyType: t.bodyType, category: t.category }),
+  );
   return {
     service: form.service,
     clientId: form.clientId,
@@ -136,6 +146,7 @@ function derivedColumns(form: QuoteForm, l: Loaded, priced: PricedQuote | null) 
     endAt: priced?.endAt ?? null,
     inputs: form,
     result: priced?.result ?? null,
+    extraTrips: extraTrips.length ? extraTrips : null,
     rateCardId: priced ? l.card.id : null,
     totalCentavos: priced?.total ?? null,
   };
@@ -159,7 +170,13 @@ export type PricePreview = {
   /** The client's loyalty card (for redemption), and why the redemption cannot be issued. */
   loyalty: LoyaltySummary | null;
   rewardsProblem: string | null;
+  /** Every trip priced on its own (one entry on an ordinary quotation). */
+  trips: TripPreview[];
+  /** Totals of all trips; null unless there are several and all price. */
+  combined: QuoteResult | null;
 };
+
+export type TripPreview = Pick<PricePreview, "error" | "result" | "startAt" | "endAt" | "schedule" | "vehicleLabel" | "availability">;
 
 export type LoyaltySummary = { cardNo: string; balance: number; expiresAt: string; expired: boolean };
 
@@ -175,26 +192,38 @@ export const previewPrice = defineAction({
   input: quoteFormSchema,
   handler: async (_actor, form): Promise<PricePreview> => {
     const l = await loadContext(db, form);
-    const { priced, error } = tryPrice(form, l);
-    const { bodyType, category } = priced ?? { bodyType: l.vehicle?.bodyType ?? form.bodyType, category: form.category };
-    const availability = priced
-      ? await checkTypeAvailability(db, { bodyType: priced.bodyType, category: priced.category }, priced, vehicleCatalog(l.card.data))
-      : null;
+    const catalog = vehicleCatalog(l.card.data);
+    // Trips price one by one, so a mistake in one still shows the others.
+    const trips = await Promise.all(
+      tripForms(form).map(async (f, i): Promise<TripPreview & { priced: PricedQuote | null }> => {
+        const vehicle = i === 0 ? l.vehicle : null;
+        const { priced, error } = tryPrice({ ...f, extraTrips: [] }, { ...l, vehicle });
+        const { bodyType, category } = priced ?? { bodyType: vehicle?.bodyType ?? f.bodyType, category: f.category };
+        return {
+          priced,
+          error,
+          result: priced?.result ?? null,
+          startAt: priced?.startAt.toISOString() ?? null,
+          endAt: priced?.endAt.toISOString() ?? null,
+          schedule: priced?.schedule ?? null,
+          vehicleLabel: vehicleLabel(vehicle?.displayName ?? null, bodyType, category, catalog),
+          availability: priced ? await checkTypeAvailability(db, { bodyType: priced.bodyType, category: priced.category }, priced, catalog) : null,
+        };
+      }),
+    );
+    const { priced, ...first } = trips[0];
+    const results = trips.flatMap((t) => (t.result ? [t.result] : []));
     const [loyalty, rewardsProblem] = await Promise.all([
       loyaltySummary(db, form.clientId),
       priced ? checkRedeemable(db, form.clientId, redemptionOf(priced.result)) : Promise.resolve(null),
     ]);
     return {
-      availability,
+      ...first,
       loyalty,
       rewardsProblem,
-      error,
-      result: priced?.result ?? null,
-      startAt: priced?.startAt.toISOString() ?? null,
-      endAt: priced?.endAt.toISOString() ?? null,
-      schedule: priced?.schedule ?? null,
       clientIsRepeat: priced?.clientIsRepeat ?? null,
-      vehicleLabel: vehicleLabel(l.vehicle?.displayName ?? null, bodyType, category, vehicleCatalog(l.card.data)),
+      trips: trips.map((t) => ({ error: t.error, result: t.result, startAt: t.startAt, endAt: t.endAt, schedule: t.schedule, vehicleLabel: t.vehicleLabel, availability: t.availability })),
+      combined: trips.length > 1 && results.length === trips.length ? combineResults(results) : null,
       client: l.client
         ? {
             id: l.client.id,
@@ -217,12 +246,12 @@ async function validityHours(executor: DbOrTx) {
   return (await getSettings(executor)).quote_validity_hours;
 }
 
-/** Estimates never redeem points (only formal quotations do, Phase 3 brief §6). */
+/** Estimates have one trip and never redeem points (only formal quotations do, Phase 3 brief §6). */
 function withoutRewards(form: QuoteForm): QuoteForm {
-  return { ...form, rewardsMode: "none", rewardsPoints: 0, rewardsHours: 0 };
+  return { ...form, rewardsMode: "none", rewardsPoints: 0, rewardsHours: 0, extraTrips: [] };
 }
 
-const onCustomRate = (form: QuoteForm) => form.service === "self_drive" && form.customRateOn;
+const onCustomRate = (form: TripForm) => form.service === "self_drive" && form.customRateOn;
 
 export const saveQuick = defineAction({
   permission: "quotes.manage",
@@ -317,13 +346,20 @@ export const issueQuotation = defineAction({
       const { priced, error } = tryPrice(form, l);
       if (!priced) throw new ActionError(400, error ?? "This quotation does not price.");
 
-      if (onCustomRate(form) && !form.customRateReason) {
-        throw new ActionError(400, "Give a reason for the custom rental rate.", { customRateReason: ["Give a reason"] });
+      const forms = tripForms(form);
+      const noReason = forms.findIndex((f) => onCustomRate(f) && !f.customRateReason);
+      if (noReason >= 0) {
+        const where = forms.length > 1 ? `Trip ${noReason + 1}: give` : "Give";
+        throw new ActionError(400, `${where} a reason for the custom rental rate.`, { [noReason ? `extraTrips.${noReason - 1}.customRateReason` : "customRateReason"]: ["Give a reason"] });
       }
-      const customRate =
-        onCustomRate(form) && priced.result.service === "self_drive"
-          ? { rate: form.customRate, per: form.customRatePer, standardRental: priced.result.standardRental, reason: form.customRateReason }
-          : null;
+      const customRates = [priced, ...priced.extra].flatMap(({ result }, i) => {
+        const f = forms[i];
+        return onCustomRate(f) && result.service === "self_drive"
+          ? [{ ...(forms.length > 1 ? { trip: i + 1 } : {}), rate: f.customRate, per: f.customRatePer, standardRental: result.standardRental, reason: f.customRateReason }]
+          : [];
+      });
+      // One trip keeps the plain object of earlier audit entries.
+      const customRate = forms.length > 1 ? customRates : customRates[0];
 
       // Rewards (Sales+): card must exist, not be expired, and cover the points.
       const redemption = redemptionOf(priced.result);
@@ -360,7 +396,7 @@ export const issueQuotation = defineAction({
         "quotation",
         id,
         { status: "draft" },
-        { number, total: priced.total, rateCardId: l.card.id, validUntil: validUntil.toISOString(), blacklistOverride: override?.reason ?? null, rewards: redemption, ...(customRate ? { customRate } : {}) },
+        { number, total: priced.total, rateCardId: l.card.id, validUntil: validUntil.toISOString(), blacklistOverride: override?.reason ?? null, rewards: redemption, ...(customRates.length ? { customRate } : {}), ...(forms.length > 1 ? { trips: forms.length } : {}) },
         tx,
       );
 
@@ -533,26 +569,36 @@ async function toView(row: QuotationRow): Promise<QuotationView> {
 export function toDoc(row: QuotationRow, business: Business, catalog: VehicleCatalog = BUILT_IN_CATALOG): QuoteDoc | null {
   if (!row.result || !row.startAt || !row.endAt || !row.bodyType) return null;
   const snap = (row.snapshot ?? {}) as Partial<QuoteSnapshot>;
-  const category = (row.category as Category | null) ?? null;
+  const trips = storedTrips(row).map((t): DocTrip => {
+    const category = (t.category as Category | null) ?? null;
+    const vehicleName = t.no === 1 ? (snap.vehicleName ?? null) : null;
+    return {
+      no: t.no,
+      startAt: t.startAt,
+      endAt: t.endAt,
+      vehicleLabel: vehicleLabel(vehicleName, t.bodyType, category, catalog),
+      vehicleName,
+      bodyLabel: bodyLabel(t.bodyType, null, catalog),
+      categoryLabel: category ? categoryLabel(catalog, t.bodyType, category) : null,
+      form: t.form,
+      result: clientResult(t.result),
+    };
+  });
+  const { no: _no, ...first } = trips[0];
+  void _no;
   return {
+    ...first,
     number: row.number,
     kind: row.kind,
     service: row.service,
     status: effectiveStatus(row),
     issuedAt: row.issuedAt,
     validUntil: row.validUntil,
-    startAt: row.startAt,
-    endAt: row.endAt,
     business,
     consultantName: snap.consultantName ?? null,
     clientName: snap.clientName ?? row.clientName,
     clientFbName: snap.clientFbName ?? null,
-    vehicleLabel: vehicleLabel(snap.vehicleName ?? null, row.bodyType, category, catalog),
-    vehicleName: snap.vehicleName ?? null,
-    bodyLabel: bodyLabel(row.bodyType, null, catalog),
-    categoryLabel: category ? categoryLabel(catalog, row.bodyType, category) : null,
-    form: quoteFormSchema.parse(upgradeStoredForm(row.inputs, row.result)),
-    result: clientResult(upgradeStoredResult(row.result)),
+    ...(trips.length > 1 ? { trips, result: combineResults(trips.map((t) => t.result)) } : {}),
   };
 }
 
@@ -566,10 +612,11 @@ export async function getDocById(id: string): Promise<{ row: QuotationRow; doc: 
 /** Booking statuses that make the client copy say "Confirmed". */
 const CONFIRMED_BOOKING = ["confirmed", "released", "returned", "closed"] as const;
 
-/** Mark the document confirmed when its booking is confirmed or later. */
+/** Mark the document confirmed when its booking (every live booking of a combined quotation) is confirmed or later. */
 async function withReservation(doc: QuoteDoc, quotationId: string): Promise<QuoteDoc> {
-  const [b] = await db.select({ status: bookings.status }).from(bookings).where(eq(bookings.quotationId, quotationId));
-  return { ...doc, reservationConfirmed: b ? (CONFIRMED_BOOKING as readonly string[]).includes(b.status) : false };
+  const rows = await db.select({ status: bookings.status }).from(bookings).where(eq(bookings.quotationId, quotationId));
+  const live = rows.filter((b) => b.status !== "cancelled" && b.status !== "no_show");
+  return { ...doc, reservationConfirmed: live.length > 0 && live.every((b) => (CONFIRMED_BOOKING as readonly string[]).includes(b.status)) };
 }
 
 /** Public share link: formal, issued at least once, matching token. */
@@ -617,6 +664,8 @@ const listColumns = {
   category: quotations.category,
   startAt: quotations.startAt,
   totalCentavos: quotations.totalCentavos,
+  /** Trips on the quotation (1 unless combined). */
+  tripCount: sql<number>`1 + coalesce(jsonb_array_length(${quotations.extraTrips}), 0)`.mapWith(Number),
   validUntil: quotations.validUntil,
   issuedAt: quotations.issuedAt,
   createdAt: quotations.createdAt,

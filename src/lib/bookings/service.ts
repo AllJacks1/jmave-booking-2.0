@@ -8,6 +8,7 @@
  */
 import "server-only";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, type DbOrTx } from "@/db/client";
 import {
   bookingCharges,
@@ -29,7 +30,7 @@ import { redeemForConfirm, refundRedemption } from "@/lib/loyalty/ledger";
 import { can } from "@/lib/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
 import { effectiveStatus } from "@/lib/quotes/document";
-import { upgradeStoredResult } from "@/lib/quotes/engine";
+import { storedTrips, tripBookingNumber } from "@/lib/quotes/trips";
 import { manilaToUtc } from "@/lib/time";
 import { bookingFieldsFromRequest } from "@/lib/public/quote-form";
 import { detailsSchema, searchSchema } from "@/lib/public/schema";
@@ -132,6 +133,18 @@ export async function syncFirstRental(tx: DbOrTx, clientId: string | null) {
   await tx.update(clients).set({ firstRentalAt: first }).where(eq(clients.id, clientId));
 }
 
+/** A combined quotation has one reservation fee: paid on any of its bookings, it counts for all of them. */
+export async function reservationFeeOnSibling(tx: DbOrTx, bookingId: string): Promise<boolean> {
+  const sibling = alias(bookings, "sibling");
+  const pays = await tx
+    .select({ type: payments.type, direction: payments.direction, amountCentavos: payments.amountCentavos, voidedAt: payments.voidedAt })
+    .from(bookings)
+    .innerJoin(sibling, and(eq(sibling.quotationId, bookings.quotationId), ne(sibling.id, bookings.id)))
+    .innerJoin(payments, eq(payments.bookingId, sibling.id))
+    .where(eq(bookings.id, bookingId));
+  return hasReservationFee(pays);
+}
+
 async function ledgerFor(tx: DbOrTx, bookingId: string) {
   const [charges, pays] = await Promise.all([
     tx.select({ amountCentavos: bookingCharges.amountCentavos }).from(bookingCharges).where(eq(bookingCharges.bookingId, bookingId)),
@@ -140,7 +153,7 @@ async function ledgerFor(tx: DbOrTx, bookingId: string) {
       .from(payments)
       .where(eq(payments.bookingId, bookingId)),
   ]);
-  return { ledger: computeLedger(charges, pays), hasRf: hasReservationFee(pays) };
+  return { ledger: computeLedger(charges, pays), hasRf: hasReservationFee(pays) || (await reservationFeeOnSibling(tx, bookingId)) };
 }
 
 function snapshot(b: BookingRow) {
@@ -182,44 +195,54 @@ export const convertToBooking = defineAction({
       const [existing] = await tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.quotationId, q.id));
       if (existing) throw new ActionError(409, "This quotation already has a booking.");
 
-      const inputs = q.inputs as { destination?: string };
       const imported = q.imported ? (q.importedData as ImportedQuotationData | null) : null;
       // A website request behind this quotation: copy what the client typed into the booking.
       const [inq] = await tx.select().from(inquiries).where(eq(inquiries.quotationId, q.id)).for("update");
       const fromRequest = inq ? requestFields(inq.payload) : null;
-      const [b] = await tx
-        .insert(bookings)
-        .values({
-          number: q.number,
-          quotationId: q.id,
-          clientId: q.clientId,
-          clientName: q.clientName,
-          // The car is assigned at confirm; older quotations may already name one.
-          vehicleId: q.vehicleId,
-          bodyType: q.bodyType,
-          category: q.category,
-          service: q.service,
-          status: "pending_reservation",
-          startAt: q.startAt,
-          endAt: q.endAt,
-          destination: (imported ? imported.destination : inputs.destination?.trim()) || null,
-          ...(fromRequest ?? {}),
-          createdBy: actor.id,
-        })
-        .returning();
+      // One booking per trip; imported history has a single trip without a priced result.
+      const trips = q.imported
+        ? [{ no: 1, startAt: q.startAt, endAt: q.endAt, bodyType: q.bodyType, category: q.category, destination: imported?.destination, charges: chargesFromImported(imported) }]
+        : storedTrips(q).map((t) => ({ ...t, destination: t.form.destination.trim(), charges: chargesFromQuoteResult(t.result) }));
+      const created: (BookingRow & { charges: number })[] = [];
+      for (const t of trips) {
+        const [b] = await tx
+          .insert(bookings)
+          .values({
+            number: tripBookingNumber(q.number, t.no, trips.length),
+            quotationId: q.id,
+            tripNo: t.no,
+            clientId: q.clientId,
+            clientName: q.clientName,
+            // The car is assigned at confirm; older quotations may already name one.
+            vehicleId: t.no === 1 ? q.vehicleId : null,
+            bodyType: t.bodyType,
+            category: t.category,
+            service: q.service,
+            status: "pending_reservation",
+            startAt: t.startAt,
+            endAt: t.endAt,
+            destination: t.destination || null,
+            ...(t.no === 1 ? (fromRequest ?? {}) : {}),
+            createdBy: actor.id,
+          })
+          .returning();
+        if (t.charges.length) {
+          await tx.insert(bookingCharges).values(t.charges.map((c) => ({ ...c, bookingId: b.id, createdBy: actor.id })));
+        }
+        created.push({ ...b, charges: t.charges.length });
+      }
+      const [first] = created;
       if (inq && inq.status !== "rejected") {
         await tx.update(inquiries).set({ status: "converted", reviewedBy: inq.reviewedBy ?? actor.id, reviewedAt: inq.reviewedAt ?? new Date() }).where(eq(inquiries.id, inq.id));
       }
-      const charges = q.imported ? chargesFromImported(imported) : chargesFromQuoteResult(upgradeStoredResult(q.result));
-      if (charges.length) {
-        await tx.insert(bookingCharges).values(charges.map((c) => ({ ...c, bookingId: b.id, createdBy: actor.id })));
-      }
       if (q.status === "issued") {
         await tx.update(quotations).set({ status: "accepted" }).where(eq(quotations.id, q.id));
-        await withAudit(actor, "quotation.accepted", "quotation", q.id, { status: "issued" }, { status: "accepted", bookingId: b.id }, tx);
+        await withAudit(actor, "quotation.accepted", "quotation", q.id, { status: "issued" }, { status: "accepted", bookingId: first.id }, tx);
       }
-      await withAudit(actor, "booking.created", "booking", b.id, null, { ...snapshot(b), number: b.number, quotationId: q.id, charges: charges.length }, tx);
-      return { id: b.id, number: b.number };
+      for (const b of created) {
+        await withAudit(actor, "booking.created", "booking", b.id, null, { ...snapshot(b), number: b.number, quotationId: q.id, charges: b.charges }, tx);
+      }
+      return { id: first.id, number: first.number, count: created.length };
     });
   },
 });

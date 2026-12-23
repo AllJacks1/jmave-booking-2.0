@@ -351,6 +351,32 @@ export function ChargeTable({ rows, cols = ["Item", "Remarks", "Amount"] }: { ro
   );
 }
 
+/** Trips of a combined quotation, one row each; the last column holds the trip's price when given. */
+export function TripTable({ rows }: { rows: { trip: string; schedule: string; vehicle: string; route: string; amount?: number }[] }) {
+  const W = rows.some((r) => r.amount !== undefined) ? ["8%", "28%", "23%", "25%", "16%"] : ["8%", "32%", "28%", "32%", "0%"];
+  const head = ["Trip", "Schedule", "Vehicle", "Route", ...(W[4] === "0%" ? [] : ["Amount"])];
+  return (
+    <View>
+      <View style={s.th} fixed>
+        {head.map((h, i) => (
+          <Text key={h} style={[s.thText, { width: W[i] }, i === 4 ? { textAlign: "right" } : {}]}>
+            {h}
+          </Text>
+        ))}
+      </View>
+      {rows.map((r) => (
+        <View key={r.trip} style={s.tr} wrap={false}>
+          <Text style={{ width: W[0], fontWeight: 700 }}>{r.trip}</Text>
+          <Text style={{ width: W[1], paddingRight: 6 }}>{r.schedule}</Text>
+          <Text style={{ width: W[2], paddingRight: 6 }}>{r.vehicle}</Text>
+          <Text style={{ width: W[3], paddingRight: 6 }}>{r.route}</Text>
+          {r.amount !== undefined ? <Text style={{ width: W[4], textAlign: "right", fontWeight: 600 }}>{peso(r.amount)}</Text> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export type Tier = "minor" | "payment" | "major" | "payable";
 export type LadderRow = { label: string; amount: number; tier: Tier; note?: string };
 

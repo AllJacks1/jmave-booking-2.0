@@ -72,11 +72,11 @@ export async function pricingContext(tx: DbOrTx, b: BookingRow): Promise<Pricing
     : [];
   const [q] = b.quotationId
     ? await tx
-        .select({ bodyType: quotations.bodyType, inputs: quotations.inputs, rateCardId: quotations.rateCardId })
+        .select({ inputs: quotations.inputs, rateCardId: quotations.rateCardId, bodyType: quotations.bodyType })
         .from(quotations)
         .where(eq(quotations.id, b.quotationId))
     : [];
-  const bodyType = (v?.bodyType ?? q?.bodyType ?? null) as BodyType | null;
+  const bodyType = (v?.bodyType ?? b.bodyType ?? q?.bodyType ?? null) as BodyType | null;
   if (!bodyType) throw new ActionError(409, "The vehicle has no body type. Set it at Fleet first.");
 
   let cardRow = q?.rateCardId ? (await tx.select({ data: rateCards.data }).from(rateCards).where(eq(rateCards.id, q.rateCardId)))[0] : undefined;
@@ -85,7 +85,10 @@ export async function pricingContext(tx: DbOrTx, b: BookingRow): Promise<Pricing
   const parsed = rateCardDataSchema.safeParse(cardRow.data);
   if (!parsed.success) throw new ActionError(409, "The rate card is not valid.");
 
-  const inputs = (q?.inputs ?? {}) as { days?: unknown; wdDays?: unknown; pricingBasis?: unknown; imported?: unknown };
+  type Inputs = { days?: unknown; wdDays?: unknown; pricingBasis?: unknown; extraTrips?: Inputs[] };
+  const form = (q?.inputs ?? {}) as Inputs;
+  // Combined quotation: each booking follows its own trip.
+  const inputs = b.tripNo > 1 ? (form.extraTrips?.[b.tripNo - 2] ?? {}) : form;
   const days = b.service === "self_drive" ? inputs.days : inputs.wdDays;
   const quotedDays = typeof days === "number" && Number.isInteger(days) && days > 0 ? days : null;
   const pricingBasis = inputs.pricingBasis === "renters_fuel" || inputs.pricingBasis === "all_in" ? inputs.pricingBasis : null;

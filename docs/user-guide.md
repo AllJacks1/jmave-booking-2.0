@@ -61,10 +61,11 @@ You quote, book and take payments.
   - Prices update as you type. The draft saves itself.
   - Self-Drive prices can be adjusted under **Charges**: **Custom rental rate** (per day or per 30-day month; give a reason), **Less discount**, **Add mark-up** (hidden from the client) and **Less 5% withholding tax**. With Driver has its own mark-up, discount and 2% tax.
   - With Driver: **Driver's meal** fills in from the hours. Choose **Set by hand** to change it, or type ₱0 for no meal.
+  - Several trips on one quotation: click **Add trip**. It copies the trip you are on; change its dates, car and price. The **All trips** panel shows each price and the total. Client, payment, mark-up and tax are set once for all trips.
   - Click **Issue quotation** to give it its `QTN-…` number, a share link and a PDF. **Send by email** sends the PDF to the client.
   ![New quotation](user-guide/sales-new-quote.png)
   ![Issued quotation](user-guide/sales-quote-issued.png)
-- **Booking.** On an issued quotation, click **Convert to booking**. Then:
+- **Booking.** On an issued quotation, click **Convert to booking**. A quotation with several trips makes one booking per trip; record the one reservation fee on any of them. Then:
   1. Click **Add payment** to record the reservation fee.
   2. Click **Confirm**. The car is now held; a second booking for the same car and time is refused and names the first one.
 

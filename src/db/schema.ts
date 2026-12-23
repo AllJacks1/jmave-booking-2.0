@@ -14,6 +14,7 @@ import {
   text,
   time,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -356,6 +357,11 @@ export const quotations = pgTable(
     result: jsonb("result"),
     /** Names frozen at issue: client, vehicle, consultant (display only). */
     snapshot: jsonb("snapshot"),
+    /**
+     * Combined quotation: priced trips after trip 1 (`StoredTrip[]`, src/lib/quotes/trips.ts);
+     * null = one trip. The columns above describe trip 1; `total_centavos` covers all trips.
+     */
+    extraTrips: jsonb("extra_trips"),
     rateCardId: uuid("rate_card_id").references(() => rateCards.id, { onDelete: "restrict" }),
     totalCentavos: integer("total_centavos"),
     validUntil: timestamp("valid_until", { withTimezone: true }),
@@ -441,11 +447,11 @@ export const bookings = pgTable(
   "bookings",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    /** = quotation number (`QTN-2026-929`). */
+    /** = quotation number (`QTN-2026-929`), with `-<trip>` when the quotation has several trips. */
     number: text("number").notNull().unique(),
-    quotationId: uuid("quotation_id")
-      .unique()
-      .references(() => quotations.id, { onDelete: "restrict" }),
+    quotationId: uuid("quotation_id").references(() => quotations.id, { onDelete: "restrict" }),
+    /** Trip of the quotation this booking is for (1 = the only or first trip). */
+    tripNo: integer("trip_no").notNull().default(1),
     clientId: uuid("client_id").references(() => clients.id, { onDelete: "restrict" }),
     /** Client name as booked (also the label when no client row matched on import). */
     clientName: text("client_name"),
@@ -498,6 +504,7 @@ export const bookings = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    unique("bookings_quotation_trip_unique").on(t.quotationId, t.tripNo),
     index("bookings_vehicle_start_idx").on(t.vehicleId, t.startAt),
     index("bookings_status_idx").on(t.status),
     index("bookings_client_idx").on(t.clientId),

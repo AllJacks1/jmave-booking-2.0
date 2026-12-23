@@ -2,7 +2,7 @@
  * The quotation email (Phase 3 brief §9). Pure: builds subject, text and
  * HTML from the quotation document; the PDF is attached by the worker.
  */
-import { fmtDateTime, fmtPeso, type QuoteDoc } from "@/lib/quotes/document";
+import { fmtDateTime, fmtPeso, tripSchedule, type QuoteDoc } from "@/lib/quotes/document";
 import { SERVICE_LABELS } from "@/lib/pricing/types";
 
 export function escapeHtml(s: string): string {
@@ -21,8 +21,9 @@ export function quotationEmailContent(doc: QuoteDoc, opts: { message: string; sh
   const subject = `${doc.business.name} — Quotation ${number}`;
   const greeting = doc.clientName ? `Hi ${doc.clientName},` : "Hi,";
   const facts = [
-    `${SERVICE_LABELS[doc.service]} · ${doc.vehicleLabel}`,
-    `${fmtDateTime(doc.startAt)} – ${fmtDateTime(doc.endAt)}`,
+    ...(doc.trips
+      ? [`${SERVICE_LABELS[doc.service]} · ${doc.trips.length} trips`, ...doc.trips.map((t) => `Trip ${t.no}: ${t.vehicleLabel}, ${tripSchedule(t)}`)]
+      : [`${SERVICE_LABELS[doc.service]} · ${doc.vehicleLabel}`, `${fmtDateTime(doc.startAt)} – ${fmtDateTime(doc.endAt)}`]),
     `${shownTotal(doc).label}: ${fmtPeso(shownTotal(doc).amount)}`,
     ...(doc.validUntil ? [`Valid until ${fmtDateTime(doc.validUntil)}`] : []),
   ];

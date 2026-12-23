@@ -17,6 +17,8 @@ export type QuoteTableRow = {
   category: string | null;
   startAt: Date | null;
   totalCentavos: number | null;
+  /** Trips on the quotation; 1 unless combined. */
+  tripCount: number;
   validUntil: Date | null;
   createdAt: Date;
   consultantName: string | null;
@@ -68,6 +70,7 @@ export function QuoteTable({
               <span className="flex items-center gap-2">
                 <ServiceTag service={q.service} />
                 {q.bodyType ? bodyLabel(q.bodyType, (q.category as Category | null) ?? null) : ""}
+                {q.tripCount > 1 ? <span className="text-xs whitespace-nowrap text-muted-foreground">{q.tripCount} trips</span> : null}
               </span>
             </TableCell>
             <TableCell className="hidden whitespace-nowrap lg:table-cell">

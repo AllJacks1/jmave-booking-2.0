@@ -165,9 +165,9 @@ export async function checkRedeemable(tx: DbOrTx, clientId: string | null, redem
   return redeemProblem(account ?? null, balance, redemption.points, manilaDateKey(now));
 }
 
-/** The redemption on a booking's quotation, if any. */
-async function bookingRedemption(tx: DbOrTx, booking: Pick<BookingRow, "quotationId">) {
-  if (!booking.quotationId) return null;
+/** The redemption on a booking's quotation, if any. A combined quotation redeems on trip 1 only. */
+async function bookingRedemption(tx: DbOrTx, booking: Pick<BookingRow, "quotationId" | "tripNo">) {
+  if (!booking.quotationId || booking.tripNo !== 1) return null;
   const [q] = await tx.select({ id: quotations.id, result: quotations.result }).from(quotations).where(eq(quotations.id, booking.quotationId));
   if (!q) return null;
   const redemption = redemptionOf(q.result as QuoteResult | null);
@@ -175,7 +175,7 @@ async function bookingRedemption(tx: DbOrTx, booking: Pick<BookingRow, "quotatio
 }
 
 /** Booking confirmed: deduct the quotation's redemption. 409 when it cannot be covered. */
-export async function redeemForConfirm(tx: DbOrTx, actor: Actor, booking: Pick<BookingRow, "id" | "clientId" | "quotationId" | "number">, now = new Date()): Promise<number> {
+export async function redeemForConfirm(tx: DbOrTx, actor: Actor, booking: Pick<BookingRow, "id" | "clientId" | "quotationId" | "tripNo" | "number">, now = new Date()): Promise<number> {
   const r = await bookingRedemption(tx, booking);
   if (!r) return 0;
   const { net } = await bookingNet(tx, booking.id, ["redeem", "refund"]);

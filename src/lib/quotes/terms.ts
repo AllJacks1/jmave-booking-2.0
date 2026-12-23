@@ -121,8 +121,11 @@ export function validityText(hours: number): string {
  * price includes follows the quotation's own lines; the bank line prints only
  * when bank details are set in Settings.
  */
-export function proposalRemarks(doc: Pick<QuoteDoc, "result" | "issuedAt" | "validUntil" | "business">): string[] {
+export function proposalRemarks(doc: Pick<QuoteDoc, "result" | "issuedAt" | "validUntil" | "business" | "trips">): string[] {
   const r = doc.result;
+  // Trips of a combined quotation may differ on who pays for fuel.
+  const bases = new Set((doc.trips ?? [doc]).map((t) => (t.result.service === "with_driver" ? t.result.inputs.pricingBasis : null)));
+  const mixedFuel = bases.size > 1;
   const legal = doc.business.legalName?.trim() || doc.business.name;
   /** For the end of a sentence: no double full stop after "Co.". */
   const company = legal.replace(/\.+$/, "");
@@ -131,12 +134,12 @@ export function proposalRemarks(doc: Pick<QuoteDoc, "result" | "issuedAt" | "val
   if (r.service === "with_driver") {
     const codes = new Set(r.lines.map((l) => l.code));
     const includes = ["the driver's fee"];
-    if (r.inputs.pricingBasis === "all_in") includes.unshift("fuel");
+    if (!mixedFuel && r.inputs.pricingBasis === "all_in") includes.unshift("fuel");
     if (codes.has("accommodation")) includes.push("the driver's accommodation");
     if (codes.has("meal")) includes.push("the driver's meals");
     const list = includes.length > 1 ? `${includes.slice(0, -1).join(", ")} and ${includes.at(-1)}` : includes[0];
     out.push(
-      `Price quoted includes ${list}.${r.inputs.pricingBasis === "renters_fuel" ? " Fuel is for the renter's account." : ""} Vehicle maintenance will be on ${legal}'s account.`,
+      `Price quoted includes ${list}.${mixedFuel ? " Fuel is included only on trips marked ALL IN PACKAGE; on the others it is for the renter's account." : r.inputs.pricingBasis === "renters_fuel" ? " Fuel is for the renter's account." : ""} Vehicle maintenance will be on ${legal}'s account.`,
     );
     const meal = mealNote(doc);
     if (meal) out.push(meal);

@@ -6,12 +6,12 @@ import { QuoteDocView } from "@/components/quotes/quote-doc-view";
 import { QuoteStatusBadge } from "@/components/quotes/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { bookingForQuotation } from "@/lib/bookings/queries";
+import { bookingsForQuotation } from "@/lib/bookings/queries";
 import { inquiryForQuotation } from "@/lib/inquiries/service";
 import { can } from "@/lib/permissions";
 import { fmtDateTime, fmtPeso, quoteText } from "@/lib/quotes/document";
 import { quotationDeliveries } from "@/lib/quotes/email";
-import { upgradeStoredResult } from "@/lib/quotes/engine";
+import { storedTrips } from "@/lib/quotes/trips";
 import { requireQuotesPage } from "@/lib/quotes/page";
 import { getQuotation, listVehiclesForQuotes, toDoc } from "@/lib/quotes/service";
 import { vehicleCatalog } from "@/lib/pricing/catalog";
@@ -49,7 +49,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
 
   // Editable: formal drafts and saved quick estimates.
   if (q.imported) {
-    return <ImportedQuote q={q} booking={await bookingForQuotation(q.id)} canConvert={can(user, "bookings.manage")} />;
+    return <ImportedQuote q={q} bookings={await bookingsForQuotation(q.id)} canConvert={can(user, "bookings.manage")} />;
   }
 
   if ((q.kind === "quick" || q.status === "draft") && q.form) {
@@ -93,9 +93,10 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
 
   const doc = toDoc(q, settings.business, await catalogOfCard(q.rateCardId));
   if (!doc) notFound();
-  // Unfolded result: staff also see the mark-up and the standard rate.
-  const raw = q.result ? upgradeStoredResult(q.result) : null;
-  const [booking, deliveries] = await Promise.all([bookingForQuotation(q.id), q.kind === "formal" ? quotationDeliveries(q.id) : Promise.resolve([])]);
+  // Unfolded results: staff also see the mark-up and the standard rate.
+  const trips = storedTrips(q);
+  const markup = trips.reduce((s, t) => s + t.result.markup, 0);
+  const [bookings, deliveries] = await Promise.all([bookingsForQuotation(q.id), q.kind === "formal" ? quotationDeliveries(q.id) : Promise.resolve([])]);
   const emailable = q.kind === "formal" && (q.effective === "issued" || q.effective === "accepted");
 
   return (
@@ -115,7 +116,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
         status={q.effective}
         shareToken={q.shareToken}
         text={quoteText(doc)}
-        booking={booking}
+        bookings={bookings}
         canConvert={q.kind === "formal" && can(user, "bookings.manage")}
         formal={q.kind === "formal"}
         extra={emailable ? <SendEmailButton id={q.id} defaultTo={q.client?.email ?? ""} /> : null}
@@ -168,13 +169,16 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             {q.blacklistOverrideReason ? (
               <Info label="Blacklist override" value={`${q.blacklistOverrideReason} (${q.overrideByName ?? "—"})`} />
             ) : null}
-            {doc.form.service === "self_drive" && doc.form.customRateOn ? (
-              <Info
-                label="Custom rental rate"
-                value={`${fmtPeso(doc.form.customRate)} ${doc.form.customRatePer === "month" ? "per month" : "per day"}${raw?.service === "self_drive" && raw.standardRental !== null ? ` (standard rental ${fmtPeso(raw.standardRental)})` : ""}\nReason: ${doc.form.customRateReason || "—"}`}
-              />
-            ) : null}
-            {raw?.markup ? <Info label="Mark-up (hidden from the client)" value={`${raw.inputs.markupBps / 100}% = ${fmtPeso(raw.markup)}`} /> : null}
+            {trips.map(({ no, form: f, result: r }) =>
+              r.service === "self_drive" && r.standardRental !== null ? (
+                <Info
+                  key={no}
+                  label={`Custom rental rate${trips.length > 1 ? `, trip ${no}` : ""}`}
+                  value={`${fmtPeso(f.customRate)} ${f.customRatePer === "month" ? "per month" : "per day"} (standard rental ${fmtPeso(r.standardRental)})\nReason: ${f.customRateReason || "—"}`}
+                />
+              ) : null,
+            )}
+            {markup ? <Info label="Mark-up (hidden from the client)" value={`${trips[0].result.inputs.markupBps / 100}% = ${fmtPeso(markup)}`} /> : null}
             <Info label="Notes" value={q.notes || "—"} />
           </CardContent>
         </Card>

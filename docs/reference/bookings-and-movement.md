@@ -32,7 +32,7 @@ quotation issued
    confirmed ──(client did not show)→ no_show
 ```
 
-- **Convert** (Sales+): creates the booking from an issued formal quotation; copies client, vehicle, schedule, lines.
+- **Convert** (Sales+): creates the booking from an issued formal quotation; copies client, vehicle, schedule, lines. A combined quotation makes one booking per trip (`QTN-WD2026-119-1`, `-2`, …); a reservation fee paid on one of them counts for all.
 - **Confirm** (Sales+): requires at least one `reservation_fee` payment (or an explicit "confirm without RF" with reason, Admin+). Inserts the vehicle hold (PLAN §6.2). Fails on conflict.
 - **Release** (Ops+): see §5.
 - **Return** (Ops+): see §5.
