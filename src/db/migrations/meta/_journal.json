@@ -85,6 +85,13 @@
       "when": 1797223080354,
       "tag": "0011_booking_vehicle_type",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797998611280,
+      "tag": "0012_combined_quotations",
+      "breakpoints": true
     }
   ]
 }

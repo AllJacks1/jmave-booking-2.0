@@ -5,10 +5,10 @@
  * clients or vehicles change. Carries no internal fields (no emails, notes,
  * rate card id).
  */
-import { BUILT_IN_CATALOG, SERVICE_LABELS, foldMarkupForClient, foldSelfDriveForClient, terminalFeePct, vehicleRowLabel, type BodyType, type Category, type Service, type VehicleCatalog } from "@/lib/pricing";
+import { BUILT_IN_CATALOG, PRICING_BASIS_LABELS, SERVICE_LABELS, foldMarkupForClient, foldSelfDriveForClient, terminalFeePct, vehicleRowLabel, type BodyType, type Category, type Service, type VehicleCatalog } from "@/lib/pricing";
 import { manilaParts } from "@/lib/time";
 import type { QuoteResult } from "./engine";
-import type { QuoteForm } from "./schema";
+import type { TripForm } from "./schema";
 
 export type Business = {
   name: string;
@@ -50,6 +50,9 @@ export function effectiveStatus(
   return row.status;
 }
 
+/** One trip of a combined quotation, as the client sees it. */
+export type DocTrip = Pick<QuoteDoc, "startAt" | "endAt" | "vehicleLabel" | "vehicleName" | "bodyLabel" | "categoryLabel" | "form" | "result"> & { no: number };
+
 export type QuoteDoc = {
   number: string | null;
   kind: "quick" | "formal";
@@ -69,8 +72,11 @@ export type QuoteDoc = {
   vehicleName?: string | null;
   bodyLabel: string;
   categoryLabel: string | null;
-  form: QuoteForm;
+  form: TripForm;
+  /** With `trips`: the totals of all trips (`combineResults`); read days, hours and remarks from the trips. */
   result: QuoteResult;
+  /** Combined quotation (2+ trips), trip 1 first; the fields above then describe trip 1. */
+  trips?: DocTrip[];
   /** The booking made from this quotation is confirmed (or later): the status reads "Confirmed". */
   reservationConfirmed?: boolean;
 };
@@ -213,8 +219,12 @@ export function sdPayableLabel(doc: Pick<QuoteDoc, "result">): string {
  * With Driver documents print totals only, so the driver's meal gets its own
  * sentence: "Total includes the driver's meal: ₱200.00 × 3 days = ₱600.00."
  */
-export function mealNote(doc: Pick<QuoteDoc, "result">): string | null {
+export function mealNote(doc: Pick<QuoteDoc, "result"> & Partial<Pick<QuoteDoc, "trips">>): string | null {
   const r = doc.result;
+  if (doc.trips) {
+    const meals = r.lines.filter((l) => l.code === "meal").reduce((s, l) => s + l.amount, 0);
+    return r.service === "with_driver" && meals ? `Total includes the driver's meals: ${fmtPeso(meals)}.` : null;
+  }
   const meal = r.service === "with_driver" ? r.lines.find((l) => l.code === "meal") : undefined;
   if (r.service !== "with_driver" || !meal) return null;
   return `Total includes the driver's meal: ${fmtPeso(meal.amount / r.billingDays)} × ${plural(r.billingDays, "day")} = ${fmtPeso(meal.amount)}.`;
@@ -275,6 +285,39 @@ export function wdDailyRate(doc: Pick<QuoteDoc, "result">): number | null {
   if (r.service !== "with_driver" || r.billingDays < 1) return null;
   const subtotal = clientResult(r).subtotal;
   return subtotal % r.billingDays === 0 ? subtotal / r.billingDays : null;
+}
+
+/** `Trip 2 · Nov 27, 2026` */
+export function tripTitle(t: Pick<DocTrip, "no" | "startAt">): string {
+  return `Trip ${t.no} · ${fmtDate(t.startAt)}`;
+}
+
+/** Schedule of a trip: `Nov 25, 8:30 AM – Nov 27, 6:30 PM`. */
+export function tripSchedule(t: Pick<DocTrip, "startAt" | "endAt">): string {
+  return `${fmtShortDateTime(t.startAt)} – ${fmtShortDateTime(t.endAt)}`;
+}
+
+/** Where a trip goes: With Driver pick-up → drop-off, else area of use → destination. */
+export function tripRoute(t: Pick<DocTrip, "form" | "result">): string {
+  const f = t.form;
+  const [from, to] = t.result.service === "with_driver" ? [f.pickupPlace, f.dropoffPlace || f.destination] : [f.areaFrom || "Davao City", f.destination];
+  return [from, to].filter(Boolean).join(" → ") || "—";
+}
+
+/** Price of a trip in the combined list: Self-Drive rental total, With Driver sub total (discounts and fees follow below the list). */
+export function tripAmount(t: Pick<DocTrip, "result">): number {
+  const r = clientResult(t.result);
+  return r.service === "self_drive" ? r.total : r.subtotal;
+}
+
+/** Totals under the trip list; the trip amounts add up to its first row. */
+export function combinedTotals(doc: Pick<QuoteDoc, "result">): Totals {
+  return doc.result.service === "self_drive" ? totalsFor(doc).filter((t) => t.label !== "Subtotal") : wdClientTotals(doc);
+}
+
+/** Excess-hour rates of a combined quotation, each different one once. */
+export function tripExcessHours(trips: readonly DocTrip[]): string {
+  return [...new Set(trips.map((t) => (t.result.service === "with_driver" ? excessHourText(t, PRICING_BASIS_LABELS[t.result.inputs.pricingBasis]) : null)).filter(Boolean))].join("; ");
 }
 
 /** One row of a printed charge breakdown. `amount` null = not charged. */
@@ -369,11 +412,15 @@ export function sdPayable(doc: Pick<QuoteDoc, "result">) {
 export function quoteText(doc: QuoteDoc): string {
   const r = clientResult(doc.result);
   const head = `${doc.business.name} — ${doc.number ?? "ESTIMATE"}`;
-  const sub = [SERVICE_LABELS[doc.service], doc.vehicleLabel, `${fmtShortDateTime(doc.startAt)} – ${fmtShortDateTime(doc.endAt)}`].join(" · ");
+  const sub = [SERVICE_LABELS[doc.service], ...(doc.trips ? [`${doc.trips.length} trips`] : [doc.vehicleLabel, tripSchedule(doc)])].join(" · ");
 
   const after: [number, string][] = [];
   let body: [number, string][];
-  if (r.service === "self_drive") {
+  if (doc.trips) {
+    body = doc.trips.map((t) => [tripAmount(t), `Trip ${t.no} · ${t.vehicleLabel} · ${tripSchedule(t)}`]);
+    after.push(...combinedTotals(doc).map((t): [number, string] => [t.amount, t.label]));
+    if (r.service === "self_drive" && r.payable.deposit) after.push([r.payable.deposit, "Refundable deposit"]);
+  } else if (r.service === "self_drive") {
     body = [...r.lines, ...r.discounts].map((l) => [l.amount, printedLabel(l, doc)]);
     after.push([r.total, "Rental total"]);
     if (r.withholdingTax) after.push([-r.withholdingTax, SD_WHT_LABEL], [r.rentalPayable, RENTAL_PAYABLE_LABEL]);

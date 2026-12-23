@@ -23,6 +23,7 @@ import { billedDays, hourlyRateFor } from "@/lib/pricing/check-in";
 import { hourTiersOf } from "@/lib/pricing/hour-tiers";
 import { bodyTypeLabel, BUILT_IN_CATALOG, vehicleCatalog, type VehicleCatalog } from "@/lib/pricing/catalog";
 import { entityDeliveries } from "@/lib/quotes/email";
+import type { StoredTrip } from "@/lib/quotes/trips";
 import { getSettings } from "@/lib/settings/service";
 import { buildVraDoc, vraFileName, type VraDoc, type VraReading } from "./document";
 
@@ -85,7 +86,7 @@ export async function getVraDoc(bookingId: string): Promise<VraDoc | null> {
     bookingMovements(b.id),
     getSettings(),
     b.vraIssuedBy ? db.select({ name: issuer.displayName }).from(issuer).where(eq(issuer.id, b.vraIssuedBy)).then((r) => r[0]?.name ?? null) : null,
-    b.quotationId ? db.select({ result: quotations.result }).from(quotations).where(eq(quotations.id, b.quotationId)).then((r) => r[0]?.result ?? null) : null,
+    b.quotationId ? db.select({ result: quotations.result, extraTrips: quotations.extraTrips }).from(quotations).where(eq(quotations.id, b.quotationId)).then(([q]) => (b.tripNo > 1 ? (q?.extraTrips as StoredTrip[] | null)?.[b.tripNo - 2]?.result : q?.result) ?? null) : null,
   ]);
 
   // Mileage allowance and billed days, as the return check-in counts them.

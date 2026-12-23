@@ -19,7 +19,7 @@ export function QuoteActions({
   status,
   shareToken,
   text,
-  booking,
+  bookings,
   canConvert,
   imported = false,
   formal = false,
@@ -29,7 +29,8 @@ export function QuoteActions({
   status: EffectiveStatus;
   shareToken: string | null;
   text: string;
-  booking: { id: string; number: string } | null;
+  /** Bookings made from the quotation: one per trip. */
+  bookings: { id: string; number: string }[];
   canConvert: boolean;
   /** Imported history quotation: no PDF, share link, copy text or revise. */
   imported?: boolean;
@@ -60,21 +61,27 @@ export function QuoteActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md bg-card p-2 ring-1 ring-border" role="toolbar" aria-label="Quotation actions">
-      {booking ? (
-        <Button asChild>
-          <Link href={`/bookings/${booking.id}`}>
+      {bookings.map((b) => (
+        <Button key={b.id} asChild variant={bookings.length > 1 ? "outline" : "default"}>
+          <Link href={`/bookings/${b.id}`}>
             <CalendarCheckIcon />
-            Open booking
+            {bookings.length > 1 ? b.number : "Open booking"}
           </Link>
         </Button>
-      ) : null}
-      {(open || status === "accepted") && canConvert && !booking ? (
+      ))}
+      {(open || status === "accepted") && canConvert && !bookings.length ? (
         <Button
           disabled={busy}
           onClick={() =>
             act(
               () => convertToBookingAction({ quotationId: id }),
               (d) => {
+                if (d.count > 1) {
+                  // Stay here: the toolbar now links to each trip's booking.
+                  toast.success(`${d.count} bookings created, one per trip`);
+                  router.refresh();
+                  return;
+                }
                 toast.success(`Booking ${d.number} created`);
                 router.push(`/bookings/${d.id}`);
               },
@@ -87,7 +94,7 @@ export function QuoteActions({
       ) : null}
       {imported ? null : (
         <>
-      <Button asChild variant={booking || (open && canConvert) ? "secondary" : "default"}>
+      <Button asChild variant={bookings.length || (open && canConvert) ? "secondary" : "default"}>
         <a href={`/api/quotations/${id}/pdf`} download title="Download the client copy">
           <FileDownIcon />
           {formal ? "Client copy" : "PDF"}

@@ -25,7 +25,7 @@ import { checkAvailability } from "./availability";
 import { carsWithFreedom, checkTypeAvailability, vehicleMatchesType } from "./type-availability";
 import type { BookingStatus } from "./constants";
 import { computeLedger } from "./ledger";
-import { driverOverlaps } from "./service";
+import { driverOverlaps, reservationFeeOnSibling } from "./service";
 import type { BookingListQuery } from "./schema";
 
 export const BOOKINGS_PAGE_SIZE = 50;
@@ -109,10 +109,18 @@ export async function getBookingView(id: string) {
       : null,
     b.driverId ? driverOverlaps(db, b.driverId, b.startAt, b.endAt, b.id) : [],
   ]);
-  const assign = await carAssignment(b, quote?.rateCardId ?? null);
+  const [assign, trips, feeOnSibling] = await Promise.all([
+    carAssignment(b, quote?.rateCardId ?? null),
+    b.quotationId ? bookingsForQuotation(b.quotationId) : [],
+    reservationFeeOnSibling(db, b.id),
+  ]);
   return {
     ...assign,
     booking: b,
+    /** Bookings of the same combined quotation, this one included (one entry otherwise). */
+    trips,
+    /** The combined quotation's reservation fee is recorded on another trip. */
+    feeOnSibling,
     client,
     vehicle,
     driver,
@@ -164,10 +172,13 @@ async function carAssignment(b: BookingRow, rateCardId: string | null) {
   return { typeLabel, carChoices, typeAvailability };
 }
 
-/** The booking made from a quotation, if any. */
-export async function bookingForQuotation(quotationId: string) {
-  const [row] = await db.select({ id: bookings.id, number: bookings.number, status: bookings.status }).from(bookings).where(eq(bookings.quotationId, quotationId));
-  return row ?? null;
+/** The bookings made from a quotation, by trip (one unless it is a combined quotation). */
+export async function bookingsForQuotation(quotationId: string) {
+  return db
+    .select({ id: bookings.id, number: bookings.number, status: bookings.status, tripNo: bookings.tripNo })
+    .from(bookings)
+    .where(eq(bookings.quotationId, quotationId))
+    .orderBy(asc(bookings.tripNo));
 }
 
 function escapeLike(s: string) {

@@ -25,6 +25,13 @@ import {
   wdPayableLabel,
   mealNote,
   sdPayableLabel,
+  combinedTotals,
+  tripAmount,
+  tripExcessHours,
+  tripRoute,
+  tripSchedule,
+  tripTitle,
+  type DocTrip,
 } from "@/lib/quotes/document";
 import {
   CLOSING,
@@ -62,12 +69,13 @@ import {
   s,
   Section,
   Strip,
+  TripTable,
   type ChargeRow,
   type LadderRow,
 } from "./brand";
 
 /** Engine lines + discounts as table rows. */
-function engineRows(doc: QuoteDoc): ChargeRow[] {
+export function engineRows(doc: Pick<QuoteDoc, "result">): ChargeRow[] {
   const r = doc.result;
   return [...r.lines, ...r.discounts].map((l) => ({ label: printedLabel(l, doc), remark: l.remark, amount: l.amount, less: l.amount < 0 }));
 }
@@ -340,6 +348,117 @@ function WithDriverBody({ doc }: { doc: QuoteDoc }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Client copy of a combined quotation (several trips), both services
+// ---------------------------------------------------------------------------
+
+/** What each trip row says about the vehicle: car, and With Driver the package. */
+export function tripVehicle(t: DocTrip): string {
+  const r = t.result;
+  return r.service === "with_driver" ? `${t.vehicleLabel} · ${durationText(t)} · ${PRICING_BASIS_LABELS[r.inputs.pricingBasis]}` : `${t.vehicleLabel} · ${durationText(t)}${r.inputs.withCdw ? " · CDW" : ""}`;
+}
+
+export const tripRows = (trips: readonly DocTrip[], amounts: boolean) =>
+  trips.map((t) => ({ trip: String(t.no), schedule: tripSchedule(t), vehicle: tripVehicle(t), route: tripRoute(t), ...(amounts ? { amount: tripAmount(t) } : {}) }));
+
+/** Self-Drive charges, one table per trip. */
+export function TripCharges({ trips }: { trips: readonly DocTrip[] }) {
+  return (
+    <>
+      {trips.map((t) => (
+        <View key={t.no} style={{ marginBottom: 6 }}>
+          <ChargeTable rows={engineRows(t)} cols={[tripTitle(t), "Remarks", "Amount"]} />
+          <Ladder rows={[{ label: `Trip ${t.no} total`, amount: tripAmount(t), tier: "payment" }]} />
+        </View>
+      ))}
+    </>
+  );
+}
+
+function CombinedBody({ doc, trips }: { doc: QuoteDoc; trips: DocTrip[] }) {
+  const r = doc.result;
+  const sd = r.service === "self_drive";
+  const meal = mealNote(doc);
+  const packages = [...new Set(trips.flatMap((t) => (t.result.service === "with_driver" ? [t.result.inputs.package] : [])))];
+  const itineraries = trips.filter((t) => !sd && t.form.itinerary);
+  const drivers = trips.filter((t) => !sd && t.form.driverName);
+  return (
+    <>
+      <Band
+        tone={sd ? "yellow" : "ink"}
+        title={sd ? "Self-Driven Rental Quotation" : "Quotation"}
+        sub={`${sd ? "" : "With driver · "}${trips.length} trips · client copy`}
+        code={code(doc)}
+        codeSub={isDraft(doc) ? "Not issued" : undefined}
+      />
+      {isDraft(doc) ? <Callout tone="ink">{DRAFT_NOTE}</Callout> : null}
+      <StatusBlock doc={doc} title={sd ? "Booking status" : "Reservation status"} pending={sd ? SD_PENDING : WD_PENDING} confirmed={sd ? SD_CONFIRMED : WD_CONFIRMED} emphasis={sd ? [] : WD_EMPHASIS} />
+      <Strip
+        items={[
+          ["Client", doc.clientName],
+          ["Booking date", doc.issuedAt ? fmtDate(doc.issuedAt) : null],
+          ["Quotation number", code(doc)],
+        ]}
+      />
+      <Section title="Trips">
+        <TripTable rows={tripRows(trips, !sd)} />
+        {itineraries.map((t) => (
+          <Field key={t.no} width="100%" style={{ marginTop: 6 }} label={`Trip ${t.no} itinerary`} value={t.form.itinerary} />
+        ))}
+        {drivers.map((t) => (
+          <Field key={t.no} width="100%" style={{ marginTop: 6 }} label={`Trip ${t.no} driver`} value={[t.form.driverName, t.form.driverContact].filter(Boolean).join(" · ")} />
+        ))}
+      </Section>
+      {sd ? (
+        <Section title="Detailed breakdown of charges">
+          <TripCharges trips={trips} />
+        </Section>
+      ) : null}
+      <Section title="Total for all trips" keep>
+        <Ladder rows={ladder(combinedTotals(doc), sd ? null : wdPayableLabel(doc))} />
+        {meal ? <Text style={[s.note, { marginTop: 4 }]}>{meal}</Text> : null}
+      </Section>
+      {r.service === "self_drive" ? (
+        <Section title="Amounts payable" keep>
+          <Text style={[s.note, { marginBottom: 2 }]}>{PAYABLE_NOTE}</Text>
+          <Ladder
+            rows={[
+              { label: "Refundable security deposits", amount: r.payable.deposit, tier: "minor" as const },
+              ...(sdPayable(doc) ?? []).map((t) => ({
+                label: t.label,
+                amount: t.amount,
+                tier: t.label === "Total contract value" ? ("payable" as const) : t.label === "Balance on release" ? ("payment" as const) : ("minor" as const),
+                note: t.label === "Balance on release" ? "All trips; settled per trip as each vehicle is released" : undefined,
+              })),
+            ]}
+          />
+          <Text style={[s.note, { marginTop: 4 }]}>{DEPOSIT_NOTE}</Text>
+        </Section>
+      ) : (
+        <Section title="Supplemental charges" right="Not included in the total" keep>
+          <Fields
+            items={[
+              ["Excess hour", tripExcessHours(trips)],
+              ["Night differential", NIGHT_DIFF_TEXT],
+              ["Parking and toll fees", "Actual cost"],
+              ["Incidental charges", "Actual cost"],
+            ]}
+          />
+        </Section>
+      )}
+      <Section title="Booking information">
+        <Bullets items={sd ? sdBookingInfo(validityHours(doc)) : wdBookingInfo(validityHours(doc))} bold={sd ? SD_EMPHASIS : undefined} />
+      </Section>
+      {packages.map((p) => (
+        <Section key={p} title={`Package: ${PACKAGE_DESCRIPTIONS[p].title}`} keep>
+          <Text>{PACKAGE_DESCRIPTIONS[p].text}</Text>
+        </Section>
+      ))}
+      <ValidityAndConsultant doc={doc} />
+    </>
+  );
+}
+
 export function QuotationPdf({ doc }: { doc: QuoteDoc }) {
   const title = doc.number ?? (isDraft(doc) ? "Draft quotation" : "Rental Estimate");
   const b = doc.business;
@@ -348,7 +467,7 @@ export function QuotationPdf({ doc }: { doc: QuoteDoc }) {
       <Page size="A4" style={s.page}>
         {isDraft(doc) ? <DraftMark /> : null}
         <DocHead business={b} />
-        {doc.kind === "quick" ? <EstimateBody doc={doc} /> : doc.service === "self_drive" ? <SelfDriveBody doc={doc} /> : <WithDriverBody doc={doc} />}
+        {doc.kind === "quick" ? <EstimateBody doc={doc} /> : doc.trips ? <CombinedBody doc={doc} trips={doc.trips} /> : doc.service === "self_drive" ? <SelfDriveBody doc={doc} /> : <WithDriverBody doc={doc} />}
         <Footer text={doc.kind === "quick" ? ESTIMATE_NOTE : FOOTER} left={`${b.name} · ${code(doc)}`} />
       </Page>
     </Document>

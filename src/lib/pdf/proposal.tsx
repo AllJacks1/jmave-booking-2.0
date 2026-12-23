@@ -26,7 +26,10 @@ import {
   type QuoteDoc,
   wdClientTotals,
   wdDailyRate,
+  combinedTotals,
+  tripExcessHours,
   WHT_LABEL,
+  type DocTrip,
 } from "@/lib/quotes/document";
 import type { ProposalDoc } from "@/lib/quotes/proposal";
 import {
@@ -58,9 +61,11 @@ import {
   Section,
   Signature,
   Strip,
+  TripTable,
   type ChargeRow,
   type LadderRow,
 } from "./brand";
+import { TripCharges, tripRows } from "./quotation";
 
 /** The schedule table prints at most this many day rows. */
 const MAX_DAY_ROWS = 31;
@@ -181,7 +186,7 @@ function ScheduleWithDriver({ doc }: { doc: QuoteDoc }) {
  * per travel day with that day's rate, no charge breakdown. Falls back to one
  * row for the whole trip when the sub total does not split evenly by day.
  */
-function wdDayRows(doc: QuoteDoc): ChargeRow[] {
+function wdDayRows(doc: Pick<QuoteDoc, "result" | "startAt">): ChargeRow[] {
   const r = doc.result;
   if (r.service !== "with_driver") return [];
   const basis = `${SERVICE_AREA_LABELS[r.inputs.serviceArea]} rate · ${r.hoursTier} hrs · ${PRICING_BASIS_LABELS[r.inputs.pricingBasis]}`;
@@ -229,16 +234,23 @@ function rates(doc: QuoteDoc): LadderRow[] {
       { label: AMOUNT_PAYABLE_LABEL, amount: r.amountPayable, tier: "payable" as const, note: `(${pesosInWords(r.amountPayable)})` },
     ];
   }
-  const out: LadderRow[] = totalsFor(doc).map((t) => ({ label: t.label, amount: t.amount, tier: t.strong ? ("major" as const) : ("minor" as const) }));
-  if (r.payable.deposit) out.push({ label: "Refundable security deposit", amount: r.payable.deposit, tier: "payment" });
+  const out: LadderRow[] = (doc.trips ? combinedTotals(doc) : totalsFor(doc)).map((t) => ({ label: t.label, amount: t.amount, tier: t.strong ? ("major" as const) : ("minor" as const) }));
+  if (r.payable.deposit) out.push({ label: doc.trips ? "Refundable security deposits" : "Refundable security deposit", amount: r.payable.deposit, tier: "payment" });
   const tcv = (sdPayable(doc) ?? []).find((t) => t.label === "Total contract value");
   if (tcv) out.push({ label: "Total contract value", amount: tcv.amount, tier: "payable", note: `(${pesosInWords(tcv.amount)})` });
   return out;
 }
 
+/** With Driver rates of a combined quotation: the day rows of every trip, named by trip. */
+function tripDayRows(trips: readonly DocTrip[]): ChargeRow[] {
+  return trips.flatMap((t) => wdDayRows(t).map((row) => ({ ...row, label: `Trip ${t.no} · ${row.label}`, remark: `${t.bodyLabel}${t.categoryLabel ? ` ${t.categoryLabel}` : ""} · ${row.remark}` })));
+}
+
 function Annex({ p }: { p: ProposalDoc }) {
   const { doc, to } = p;
   const r = doc.result;
+  const trips = doc.trips;
+  const packages = [...new Set((trips ?? [doc]).flatMap((t) => (t.result.service === "with_driver" ? [t.result.inputs.package] : [])))];
   const wd = r.service === "with_driver";
   const f = doc.form;
   const lines = [...r.lines, ...r.discounts].map((l) => ({ label: printedLabel(l, doc), remark: l.remark, amount: l.amount, less: l.amount < 0 }));
@@ -275,9 +287,16 @@ function Annex({ p }: { p: ProposalDoc }) {
           items={[
             ["Quotation number", code(doc)],
             ["Quotation issue date", doc.issuedAt ? fmtLongDate(doc.issuedAt) : "Set when issued"],
-            ["Vehicle category", vehicleCategory(doc)],
-            ["Unit model", doc.vehicleName ?? "To be assigned upon confirmation"],
-            ...((wd && r.service === "with_driver"
+            ...(trips
+              ? ([
+                  ["Service", SERVICE_LABELS[doc.service]],
+                  ["Number of trips", String(trips.length)],
+                ] as [string, string][])
+              : ([
+                  ["Vehicle category", vehicleCategory(doc)],
+                  ["Unit model", doc.vehicleName ?? "To be assigned upon confirmation"],
+                ] as [string, string][])),
+            ...((trips ? [] : wd && r.service === "with_driver"
               ? [
                   ["Service area", SERVICE_AREA_LABELS[r.inputs.serviceArea]],
                   ["Trip type", `${WD_PACKAGE_LABELS[r.inputs.package]} · ${r.hoursTier}-hour package`],
@@ -294,20 +313,25 @@ function Annex({ p }: { p: ProposalDoc }) {
           ]}
         />
       </Section>
-      {wd ? (
+      {trips ? (
+        <Section title="Trips">
+          <TripTable rows={tripRows(trips, false)} />
+          {trips.map((t) => (wd && t.form.itinerary ? <Field key={t.no} width="100%" style={{ marginTop: 6 }} label={`Trip ${t.no} itinerary`} value={t.form.itinerary} /> : null))}
+        </Section>
+      ) : wd ? (
         <Section title="Travel schedule">
           <ScheduleWithDriver doc={doc} />
         </Section>
       ) : null}
       <Section title="Rental rates and fees">
-        {wd ? <ChargeTable rows={wdDayRows(doc)} cols={["Travel date", "Rate", "Amount"]} /> : <ChargeTable rows={lines} cols={["Rate / fee", "Basis", "Amount"]} />}
+        {trips && !wd ? <TripCharges trips={trips} /> : wd ? <ChargeTable rows={trips ? tripDayRows(trips) : wdDayRows(doc)} cols={["Travel date", "Rate", "Amount"]} /> : <ChargeTable rows={lines} cols={["Rate / fee", "Basis", "Amount"]} />}
         <Ladder rows={rates(doc)} width="70%" />
       </Section>
       <Section title="Notes" keep>
         {r.service === "with_driver" ? (
           <Fields
             items={[
-              ["Excess hour", excessHourText(doc, PRICING_BASIS_LABELS[r.inputs.pricingBasis])],
+              ["Excess hour", trips ? tripExcessHours(trips) : excessHourText(doc, PRICING_BASIS_LABELS[r.inputs.pricingBasis])],
               ["Night differential", NIGHT_DIFF_TEXT],
               ["Parking and toll fees", "Actual cost"],
               ["Incidental charges", "Actual cost"],
@@ -323,7 +347,9 @@ function Annex({ p }: { p: ProposalDoc }) {
             ]}
           />
         )}
-        {r.service === "with_driver" ? <Text style={[s.note, { marginTop: 2 }]}>{`${PACKAGE_DESCRIPTIONS[r.inputs.package].title}: ${PACKAGE_DESCRIPTIONS[r.inputs.package].text}`}</Text> : null}
+        {packages.map((k) => (
+          <Text key={k} style={[s.note, { marginTop: 2 }]}>{`${PACKAGE_DESCRIPTIONS[k].title}: ${PACKAGE_DESCRIPTIONS[k].text}`}</Text>
+        ))}
       </Section>
       <Section title="Remarks">
         <Bullets numbered items={proposalRemarks(doc)} />

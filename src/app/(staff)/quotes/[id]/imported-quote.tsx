@@ -14,11 +14,11 @@ import { QuoteActions } from "./quote-actions";
 /** Read-only view of a quotation imported from the old rental logs (Phase 2a). */
 export function ImportedQuote({
   q,
-  booking,
+  bookings,
   canConvert,
 }: {
   q: QuotationView;
-  booking: { id: string; number: string } | null;
+  bookings: { id: string; number: string }[];
   canConvert: boolean;
 }) {
   const d = (q.importedData ?? null) as ImportedQuotationData | null;
@@ -34,7 +34,7 @@ export function ImportedQuote({
           </span>
         }
       />
-      <QuoteActions id={q.id} status={q.effective} shareToken={null} text="" booking={booking} canConvert={canConvert} imported />
+      <QuoteActions id={q.id} status={q.effective} shareToken={null} text="" bookings={bookings} canConvert={canConvert} imported />
       <Alert>
         <AlertTitle>Imported quotation</AlertTitle>
         <AlertDescription>

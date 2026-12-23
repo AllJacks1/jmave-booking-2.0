@@ -76,6 +76,13 @@ Title **"Quotation — With Driver"**. Mirrors `CLIENTS COPY WDRIVER`:
    - **Airport Transfer:** Route is strictly from Airport → Point B (e.g., hotel or residence). Side trips, additional stops, waiting time, or changes in route are not included in this contract type. Any request beyond the agreed destination will be subject to additional charges.
 10. Valid until, booking consultant, closing, footer as above.
 
+## 3a. Combined quotation (several trips, both services)
+
+- One number and one total. A trip list (schedule, vehicle, route), then "Total for all trips".
+- With Driver: one amount per trip, no charge lines. Self-Drive: the charge lines and a total per trip, then the deposits and amounts payable for all trips.
+- Annex A: the trip list and, With Driver, one rate row per travel day named by trip.
+- The status reads Confirmed once every booking that is not cancelled is confirmed.
+
 ## 4. File names
 
 `QTN-2026-929_Juan-Dela-Cruz.pdf` (client name slugified, ASCII only). Estimates: `Estimate_2026-11-23_1030.pdf`.

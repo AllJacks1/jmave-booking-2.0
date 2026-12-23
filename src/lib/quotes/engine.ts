@@ -24,7 +24,7 @@ import {
   type WithDriverResult,
 } from "@/lib/pricing";
 import { manilaToUtc } from "@/lib/time";
-import type { QuoteForm } from "./schema";
+import type { TripForm } from "./schema";
 
 export type QuoteContext = {
   card: RateCardData;
@@ -83,14 +83,14 @@ export type PricedQuote = {
   total: number;
 };
 
-export function resolveIsRepeat(form: Pick<QuoteForm, "repeat">, client: QuoteContext["client"]): boolean {
+export function resolveIsRepeat(form: Pick<TripForm, "repeat">, client: QuoteContext["client"]): boolean {
   if (form.repeat === "repeat") return true;
   if (form.repeat === "new") return false;
   return client ? client.firstRentalAt !== null : false;
 }
 
 /** Body type from the vehicle (else the form); the category only when the card gives that body type categories. */
-export function resolveBody(form: Pick<QuoteForm, "bodyType" | "category">, vehicle: QuoteContext["vehicle"], card: RateCardData) {
+export function resolveBody(form: Pick<TripForm, "bodyType" | "category">, vehicle: QuoteContext["vehicle"], card: RateCardData) {
   const bodyType = vehicle?.bodyType ?? form.bodyType;
   const body = findBody(vehicleCatalog(card), bodyType);
   const category = body && body.categories.length === 0 ? null : form.category;
@@ -98,7 +98,7 @@ export function resolveBody(form: Pick<QuoteForm, "bodyType" | "category">, vehi
 }
 
 /** Rewards fields (the quotation service clears them on quick quotations). */
-function rewardsInput(form: QuoteForm) {
+function rewardsInput(form: TripForm) {
   return { rewardsMode: form.rewardsMode, rewardsPoints: form.rewardsPoints, rewardsHours: form.rewardsHours };
 }
 
@@ -108,12 +108,12 @@ export function redemptionOf(result: QuoteResult | null | undefined): RewardsRed
 }
 
 /** Reservation fee asked on the quotation: 0 when switched off. */
-export function reservationFeeOf(form: Pick<QuoteForm, "withReservationFee" | "reservationFee">): number {
+export function reservationFeeOf(form: Pick<TripForm, "withReservationFee" | "reservationFee">): number {
   return form.withReservationFee ? form.reservationFee : 0;
 }
 
 /** Price a form. Throws `PricingInputError` for input the engine rejects. */
-export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
+export function priceQuote(form: TripForm, ctx: QuoteContext): PricedQuote {
   const { bodyType, category } = resolveBody(form, ctx.vehicle, ctx.card);
   const fuelType = ctx.vehicle?.fuelType ?? null;
   const clientIsRepeat = resolveIsRepeat(form, ctx.client);
@@ -214,4 +214,19 @@ export function priceQuote(form: QuoteForm, ctx: QuoteContext): PricedQuote {
     clientIsRepeat,
     total: result.grandTotal,
   };
+}
+
+/**
+ * Price every trip of a combined quotation (forms from `tripForms`). An error
+ * names its trip. A car named on an old quotation belongs to trip 1 only.
+ */
+export function priceTrips(forms: readonly TripForm[], ctx: QuoteContext): PricedQuote[] {
+  return forms.map((f, i) => {
+    try {
+      return priceQuote(f, i === 0 ? ctx : { ...ctx, vehicle: null });
+    } catch (e) {
+      if (forms.length > 1 && e instanceof Error) e.message = `Trip ${i + 1}: ${e.message}`;
+      throw e;
+    }
+  });
 }

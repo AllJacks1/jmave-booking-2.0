@@ -30,6 +30,7 @@ export {
   type WithDriverResult,
   type WdHoursTier,
 } from "./with-driver";
+export { combineResults } from "./combine";
 export * from "./check-in";
 export { selfDriveSchedule, otSlotAt, otSlotFor, withDriverWindow, type SelfDriveSchedule, type WithDriverWindow } from "./schedule";
 export * from "./rewards";

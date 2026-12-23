@@ -233,6 +233,10 @@ Then:
 
 The mark-up is never shown to the client: on every client-facing document it is folded into the rental line, the sub total and the total. Staff see it on the price sheet.
 
+### 3.5 Combined quotations (2026-12-23)
+
+Up to 20 trips of **one** service on one formal quotation. Each trip is priced alone by §2 or §3; every total is the sum of the trips (`combineResults`). Set once for all trips: client, client status and type, mark-up, withholding tax, fuel prices, payment methods. The reservation fee and the rewards redemption are charged once, on trip 1. Each Self-Drive trip keeps its own security deposit.
+
 ## 4. Rewards (Phase 3)
 
 - Earn: 50 points × rental days when a booking reaches `returned`.

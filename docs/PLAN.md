@@ -328,6 +328,7 @@ External calls (Rework, email) never run inside a user request. The request writ
 | 2026-12-14 | **Hour tiers are editable per service** (owner request). `selfDrive.hourTiers` and `withDriver.hourTiers` (missing = the old 8/12/24 and 8/10/12/24) list the consecutive-hours packages; prices are keyed `h<hours>` in the daily tables. Rules: whole hours 1–23 plus 24, which always stays (multi-day rentals bill whole 24h days); at most 8 tiers. Tiers under 24h are also the additional-hours blocks (Self-Drive `additionalHours`, With Driver `additionalHoursCar` and driver-fee rows). Self-Drive schedule: up to 24h, the smallest tier that covers it; longer, whole days plus the smallest block that covers the remainder, else one more day. With Driver: the smallest tier ≥ the first day's contract hours; each tier has a driver-fee row per distance band. A new tier starts blank in every row (saving asks for every price). Old With Driver cards had 8h and 12h car blocks only; when read they gain a 10h block at the 12h price (`upgradeHourTiers`), so a 10h block never costs less than the 12h one did. Quotation forms and the playground offer the active card's tiers; a manual schedule on a tier the card no longer has is refused with a message. |
 | 2026-12-23 | **Self-Drive custom pricing** (staff feedback; no phase brief; defaults still to be confirmed by the owner). Formal quotations take a custom rental rate per day or per month (month = 30 days, other lengths pro-rated by day); Sales may set it, a reason is required to issue, and the audit log records rate, reason and the standard rental. Promos, 7-day and new-client discounts do not stack on it. Also: typed discount, mark-up % (on the rental total, folded in for the client as With Driver) and **5% withholding tax** on the rental total, never on the deposit. Separate form fields (`sd…`) so With Driver values left on old forms do not change Self-Drive prices. |
 | 2026-12-23 | **Driver's meal** defaults to the hours tier on new staff quotations (quick and formal), any trip type; "Set by hand" overrides. Older quotations keep the typed amount. Client documents keep totals only and add one sentence naming the meal. Website prices and website request drafts still leave the meal out; staff switch it on. |
+| 2026-12-23 | **Combined quotations** (owner: trips in one form, one service per quotation, one reservation fee for all). One `quotations` row holds every trip: trip 1 in the existing columns, the others in `inputs.extraTrips` (forms) and the new `extra_trips` (priced results); `total_centavos` covers all. Converting makes one booking per trip (`bookings.trip_no`, unique with `quotation_id`; number `QTN-…-<trip>`), so holds, drivers, check-in, VRA and rewards work per trip. A reservation fee recorded on any booking of the quotation lets the others be confirmed. Points are redeemed on trip 1 only. |
 
 ## 8. Open questions (build with the default; confirm with the owner when possible)
 
@@ -774,4 +775,17 @@ Append one entry per session. Newest last.
 - Tests: two tests had fixed December dates that have passed (vehicle block in `tests/integration/phase-2a.test.ts`; `tests/e2e/phase-2a.spec.ts` collided with phase 3); moved to 2027.
 - Test results: lint and typecheck clean; unit 660/660; integration 172/172 (after the date fix); `pnpm e2e` 38 passed, 4 skipped (user-guide screenshots).
 - Decisions made (also added to §7): Self-Drive custom pricing; driver's meal default.
+- Deployed: no.
+
+### 2026-12-23 — Quotation feedback, batch 2 — Combined quotations
+
+- Built (branch `combined-quotations`; migration `0012_combined_quotations`: `quotations.extra_trips`, `bookings.trip_no`, unique `(quotation_id, trip_no)` instead of `quotation_id`):
+  - `src/lib/quotes/trips.ts` (trip forms, shared fields, add/remove, stored trips, booking numbers), `src/lib/pricing/combine.ts` (totals), `priceTrips`.
+  - Editor: Add trip / trip tabs / Remove trip, "All trips" panel; drafts, issue and revise keep every trip. Quick estimates stay one trip.
+  - Client copy, share page, copy text, formal letter and email for several trips; trip count in the quotation list.
+  - Convert makes one booking per trip; one reservation fee covers all; the booking page links its sibling trips; check-in, VRA and rewards read the booking's own trip.
+- Not done: mixing Self-Drive and With Driver in one quotation; merging existing quotations into one.
+- Known issues: availability is checked per trip, so two overlapping trips of the same type both show the same free car (confirming still refuses a double booking). Delivery fees of all trips count as due today.
+- Test results: lint and typecheck clean; unit 674/674; integration 180/180. `pnpm e2e` 39 passed, 4 skipped (user-guide screenshots). The Operations test in `phase-1c.spec.ts` opened /login before its sign-out finished; it now waits.
+- Decisions made (also added to §7): combined quotations.
 - Deployed: no.
