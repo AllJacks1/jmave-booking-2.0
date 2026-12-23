@@ -110,6 +110,12 @@ export function nightMinutes(start: Date, end: Date): number {
   return Math.round(total / MINUTE_MS);
 }
 
+/** Suggested driver's meal per day (pricing.md §3.1): up to 8h ₱100, up to 12h ₱200, longer ₱300. */
+export function suggestedMealPerDay(hoursTier: number): number {
+  if (hoursTier <= 8) return 10_000;
+  return hoursTier <= 12 ? 20_000 : 30_000;
+}
+
 export function priceWithDriver(
   rawInput: WithDriverInput,
   card: RateCardData,
@@ -220,9 +226,10 @@ export function priceWithDriver(
     const amount = input.accommodationPerDay * billingDays;
     lines.push(line("accommodation", "Accommodation", amount, timesRemark(input.accommodationPerDay, billingDays, amount)));
   }
-  if (input.mealPerDay > 0) {
-    const amount = input.mealPerDay * billingDays;
-    lines.push(line("meal", "Meal", amount, timesRemark(input.mealPerDay, billingDays, amount)));
+  const mealPerDay = input.mealAuto ? suggestedMealPerDay(hoursTier) : input.mealPerDay;
+  if (mealPerDay > 0) {
+    const amount = mealPerDay * billingDays;
+    lines.push(line("meal", "Meal", amount, timesRemark(mealPerDay, billingDays, amount)));
   }
 
   // 9. Fuel (all-in only)

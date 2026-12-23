@@ -59,6 +59,8 @@ You quote, book and take payments.
 - **Formal quotation** (Quotations → New quotation):
   - Pick or add the client, then choose the car and dates. The availability note shows whether the car is free.
   - Prices update as you type. The draft saves itself.
+  - Self-Drive prices can be adjusted under **Charges**: **Custom rental rate** (per day or per 30-day month; give a reason), **Less discount**, **Add mark-up** (hidden from the client) and **Less 5% withholding tax**. With Driver has its own mark-up, discount and 2% tax.
+  - With Driver: **Driver's meal** fills in from the hours. Choose **Set by hand** to change it, or type ₱0 for no meal.
   - Click **Issue quotation** to give it its `QTN-…` number, a share link and a PDF. **Send by email** sends the PDF to the client.
   ![New quotation](user-guide/sales-new-quote.png)
   ![Issued quotation](user-guide/sales-quote-issued.png)

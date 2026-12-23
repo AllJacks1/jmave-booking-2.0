@@ -9,8 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { bookingForQuotation } from "@/lib/bookings/queries";
 import { inquiryForQuotation } from "@/lib/inquiries/service";
 import { can } from "@/lib/permissions";
-import { fmtDateTime, quoteText } from "@/lib/quotes/document";
+import { fmtDateTime, fmtPeso, quoteText } from "@/lib/quotes/document";
 import { quotationDeliveries } from "@/lib/quotes/email";
+import { upgradeStoredResult } from "@/lib/quotes/engine";
 import { requireQuotesPage } from "@/lib/quotes/page";
 import { getQuotation, listVehiclesForQuotes, toDoc } from "@/lib/quotes/service";
 import { vehicleCatalog } from "@/lib/pricing/catalog";
@@ -92,6 +93,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
 
   const doc = toDoc(q, settings.business, await catalogOfCard(q.rateCardId));
   if (!doc) notFound();
+  // Unfolded result: staff also see the mark-up and the standard rate.
+  const raw = q.result ? upgradeStoredResult(q.result) : null;
   const [booking, deliveries] = await Promise.all([bookingForQuotation(q.id), q.kind === "formal" ? quotationDeliveries(q.id) : Promise.resolve([])]);
   const emailable = q.kind === "formal" && (q.effective === "issued" || q.effective === "accepted");
 
@@ -165,6 +168,13 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             {q.blacklistOverrideReason ? (
               <Info label="Blacklist override" value={`${q.blacklistOverrideReason} (${q.overrideByName ?? "—"})`} />
             ) : null}
+            {doc.form.service === "self_drive" && doc.form.customRateOn ? (
+              <Info
+                label="Custom rental rate"
+                value={`${fmtPeso(doc.form.customRate)} ${doc.form.customRatePer === "month" ? "per month" : "per day"}${raw?.service === "self_drive" && raw.standardRental !== null ? ` (standard rental ${fmtPeso(raw.standardRental)})` : ""}\nReason: ${doc.form.customRateReason || "—"}`}
+              />
+            ) : null}
+            {raw?.markup ? <Info label="Mark-up (hidden from the client)" value={`${raw.inputs.markupBps / 100}% = ${fmtPeso(raw.markup)}`} /> : null}
             <Info label="Notes" value={q.notes || "—"} />
           </CardContent>
         </Card>

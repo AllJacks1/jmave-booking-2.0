@@ -5,7 +5,7 @@
  * clients or vehicles change. Carries no internal fields (no emails, notes,
  * rate card id).
  */
-import { BUILT_IN_CATALOG, SERVICE_LABELS, foldMarkupForClient, terminalFeePct, vehicleRowLabel, type BodyType, type Category, type Service, type VehicleCatalog } from "@/lib/pricing";
+import { BUILT_IN_CATALOG, SERVICE_LABELS, foldMarkupForClient, foldSelfDriveForClient, terminalFeePct, vehicleRowLabel, type BodyType, type Category, type Service, type VehicleCatalog } from "@/lib/pricing";
 import { manilaParts } from "@/lib/time";
 import type { QuoteResult } from "./engine";
 import type { QuoteForm } from "./schema";
@@ -191,16 +191,34 @@ export function printedLabel(line: { code: string; label: string; remark: string
 export type Totals = { label: string; amount: number; strong?: boolean }[];
 
 /**
- * With Driver mark-up is never shown to the client (decision 2026-12-02):
- * `foldMarkupForClient` (pricing) folds it into the rental line, the sub
- * total and the total. Idempotent; Self-Drive passes through.
+ * The mark-up is never shown to the client (decision 2026-12-02): pricing
+ * folds it into the rental line and the sub total. Self-Drive also drops the
+ * standard rate behind a custom one. Idempotent.
  */
 export function clientResult<R extends QuoteResult>(r: R): R {
-  return r.service === "with_driver" ? (foldMarkupForClient(r) as R) : r;
+  return (r.service === "with_driver" ? foldMarkupForClient(r) : foldSelfDriveForClient(r)) as R;
 }
 
 export const WHT_LABEL = "Less 2% withholding tax";
+export const SD_WHT_LABEL = "Less 5% withholding tax";
 export const AMOUNT_PAYABLE_LABEL = "Amount payable";
+export const RENTAL_PAYABLE_LABEL = "Rental payable";
+
+/** The highlighted Self-Drive rental amount: after the 5% when the client withholds. */
+export function sdPayableLabel(doc: Pick<QuoteDoc, "result">): string {
+  return doc.result.service === "self_drive" && doc.result.withholdingTax ? RENTAL_PAYABLE_LABEL : "Rental total";
+}
+
+/**
+ * With Driver documents print totals only, so the driver's meal gets its own
+ * sentence: "Total includes the driver's meal: ₱200.00 × 3 days = ₱600.00."
+ */
+export function mealNote(doc: Pick<QuoteDoc, "result">): string | null {
+  const r = doc.result;
+  const meal = r.service === "with_driver" ? r.lines.find((l) => l.code === "meal") : undefined;
+  if (r.service !== "with_driver" || !meal) return null;
+  return `Total includes the driver's meal: ${fmtPeso(meal.amount / r.billingDays)} × ${plural(r.billingDays, "day")} = ${fmtPeso(meal.amount)}.`;
+}
 
 /** The highlighted With Driver total: the amount payable when 2% is withheld. */
 export function wdPayableLabel(doc: Pick<QuoteDoc, "result">): string {
@@ -213,8 +231,12 @@ export function totalsFor(doc: Pick<QuoteDoc, "result">): Totals {
   const r = doc.result;
   if (r.service === "self_drive") {
     const out: Totals = [];
-    if (r.discounts.length) out.push({ label: "Subtotal", amount: r.subtotal });
+    if (r.discounts.length) out.push({ label: "Subtotal", amount: clientResult(r).subtotal });
     out.push({ label: "Rental total", amount: r.total, strong: true });
+    if (r.withholdingTax) {
+      out.push({ label: SD_WHT_LABEL, amount: -r.withholdingTax });
+      out.push({ label: RENTAL_PAYABLE_LABEL, amount: r.rentalPayable, strong: true });
+    }
     return out;
   }
   const c = clientResult(r);
@@ -345,7 +367,7 @@ export function sdPayable(doc: Pick<QuoteDoc, "result">) {
  * right-aligned in a monospace-friendly column.
  */
 export function quoteText(doc: QuoteDoc): string {
-  const r = doc.result;
+  const r = clientResult(doc.result);
   const head = `${doc.business.name} — ${doc.number ?? "ESTIMATE"}`;
   const sub = [SERVICE_LABELS[doc.service], doc.vehicleLabel, `${fmtShortDateTime(doc.startAt)} – ${fmtShortDateTime(doc.endAt)}`].join(" · ");
 
@@ -354,6 +376,7 @@ export function quoteText(doc: QuoteDoc): string {
   if (r.service === "self_drive") {
     body = [...r.lines, ...r.discounts].map((l) => [l.amount, printedLabel(l, doc)]);
     after.push([r.total, "Rental total"]);
+    if (r.withholdingTax) after.push([-r.withholdingTax, SD_WHT_LABEL], [r.rentalPayable, RENTAL_PAYABLE_LABEL]);
     if (r.payable.terminalFees.rental) after.push([r.payable.terminalFees.rental, "Terminal fee (card)"]);
     if (r.payable.deposit) after.push([r.payable.deposit, "Refundable deposit"]);
   } else {
@@ -366,6 +389,8 @@ export function quoteText(doc: QuoteDoc): string {
   const row = ([a, label]: [number, string]) => `${fmtAmount(a).padStart(width)}  ${label}`;
 
   const out = [head, sub, ...body.map(row), "-".repeat(width), ...after.map(row)];
+  const meal = mealNote(doc);
+  if (meal) out.push(meal);
   if (doc.validUntil) out.push(`Valid until ${fmtDateTime(doc.validUntil)}`);
   if (!doc.number) out.push("Estimate only. Rates are confirmed once a formal quotation is issued.");
   return out.join("\n");

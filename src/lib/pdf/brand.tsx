@@ -364,7 +364,8 @@ export function Ladder({ rows, width = "62%" }: { rows: LadderRow[]; width?: str
       {rows.map((r) =>
         r.tier === "payable" ? (
           <View key={r.label} style={s.payableRow}>
-            <View>
+            {/* Shrinks so a long note (amount in words) wraps instead of running under the figure. */}
+            <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={s.payableLabel}>{r.label}</Text>
               {r.note ? <Text style={{ fontSize: 6.8, fontWeight: 600, marginTop: 1 }}>{r.note}</Text> : null}
             </View>

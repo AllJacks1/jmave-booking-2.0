@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EXPECTED_RATE_CARD_V1 as card } from "./expected-v1";
 import type { WithDriverInput } from "./inputs";
 import { PricingInputError } from "./types";
-import { hoursTierFor, nightMinutes, priceWithDriver } from "./with-driver";
+import { hoursTierFor, nightMinutes, priceWithDriver, suggestedMealPerDay } from "./with-driver";
 
 const P = (pesos: number) => Math.round(pesos * 100);
 const fuelPrices = { gasoline: P(89), premium: P(99), diesel: P(98) };
@@ -329,5 +329,14 @@ describe("With Driver edge cases", () => {
     // 950 + 350 + 200 + 600 = 2,100 → rounding 0 → + 500
     expect(r.subtotal).toBe(P(2600));
     expect(r.lines.map((l) => l.code)).toEqual(["rental", "cdw", "carwash", "driver_fee", "service_fee"]);
+  });
+});
+
+describe("driver's meal from the hours tier", () => {
+  it("8h ₱100, 10–12h ₱200, 24h ₱300 per day, instead of the typed amount", () => {
+    expect([6, 8, 10, 12, 24].map(suggestedMealPerDay)).toEqual([10_000, 10_000, 20_000, 20_000, 30_000]);
+    const r = price({ ...WD1, days: 3, mealAuto: true, mealPerDay: P(999) });
+    expect(r.lines.find((l) => l.code === "meal")?.amount).toBe(P(600));
+    expect(price({ ...WD1, mealPerDay: 0 }).lines.some((l) => l.code === "meal")).toBe(false);
   });
 });

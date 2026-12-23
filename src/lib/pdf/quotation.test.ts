@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { EXPECTED_RATE_CARD_V1 } from "@/lib/pricing";
-import { vehicleLabel, type QuoteDoc } from "@/lib/quotes/document";
+import { clientResult, vehicleLabel, type QuoteDoc } from "@/lib/quotes/document";
 import { priceQuote } from "@/lib/quotes/engine";
 import { SD2_FORM, WD1_FORM } from "@/lib/quotes/fixtures";
 import { quoteFormSchema } from "@/lib/quotes/schema";
@@ -60,6 +60,21 @@ describe("quotation PDFs", { timeout: 30_000 }, () => {
     const buf = await renderQuotationPdf(doc(SD2_FORM));
     keep("sd2-formal.pdf", buf);
     expect(isPdf(buf)).toBe(true);
+  });
+
+  it("Self-Drive monthly custom rate with mark-up and 5% withholding; With Driver meal sentence", async () => {
+    const sd = doc({ ...SD2_FORM, endDate: "2026-12-22", customRateOn: true, customRate: 3500000, customRatePer: "month", sdDiscount: 50000, sdMarkupOn: true, sdMarkupPct: 10, sdWithholdingTax: true });
+    const client = { ...sd, result: clientResult(sd.result) };
+    const wd = doc({ ...WD1_FORM, wdDays: 3, mealMode: "auto" }, { number: "QTN-WD2026-119" });
+    const to = { company: "Sample Trading Inc.", contactName: "Juan Dela Cruz", designation: "HR Manager", address: null, email: null, phone: null };
+    for (const [name, buf] of [
+      ["sd-custom.pdf", await renderQuotationPdf(client)],
+      ["sd-custom-formal.pdf", await renderProposalPdf({ doc: client, to })],
+      ["wd-meal.pdf", await renderQuotationPdf(wd)],
+    ] as const) {
+      keep(name, buf);
+      expect(isPdf(buf)).toBe(true);
+    }
   });
 
   it("estimate", async () => {

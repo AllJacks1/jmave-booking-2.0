@@ -46,6 +46,10 @@ export const OT_SLOT_LABELS: Record<OtSlot, string> = {
   overnight: "1:01 AM – 6:00 AM",
 };
 
+export const CUSTOM_RATE_PERIODS = ["day", "month"] as const;
+export type CustomRatePeriod = (typeof CUSTOM_RATE_PERIODS)[number];
+export const CUSTOM_RATE_PERIOD_LABELS: Record<CustomRatePeriod, string> = { day: "Per day", month: "Per month (30 days)" };
+
 export const selfDriveInputSchema = z.object({
   bodyType: bodyTypeKeySchema,
   category: categoryKeySchema.nullable().default(null),
@@ -63,6 +67,15 @@ export const selfDriveInputSchema = z.object({
   sevenDayDiscount: z.boolean().default(false),
   promo: z.enum(SD_PROMOS).default("none"),
   clientIsRepeat: z.boolean().default(true),
+  /** Rental rate typed by staff instead of the card's; null = card rate. Promos and the 7-day / new-client discounts do not apply to it. */
+  customRate: centavos.nullable().default(null),
+  customRatePer: z.enum(CUSTOM_RATE_PERIODS).default("day"),
+  /** Discount typed by staff. */
+  discount: optionalCentavos,
+  /** Mark-up on the rental total before mark-up (0 = none). */
+  markupBps: z.number().int().min(0).max(10_000).default(0),
+  /** Client withholds 5% tax of the rental total (never of the deposit). */
+  withholdingTax: z.boolean().default(false),
   deliveryFee: optionalCentavos,
   pickupFee: optionalCentavos,
   oneWayDistanceKm: distanceKm,
@@ -130,6 +143,8 @@ export const withDriverInputSchema = z.object({
   withholdingTax: z.boolean().default(false),
   serviceArea: z.enum(SERVICE_AREAS).default("davao_region"),
   mealPerDay: optionalCentavos,
+  /** Take the meal from the hours tier (`suggestedMealPerDay`) instead of `mealPerDay`. */
+  mealAuto: z.boolean().default(false),
   accommodationPerDay: optionalCentavos,
   fuelPrices: fuelPricesSchema,
   reservationFee: optionalCentavos,

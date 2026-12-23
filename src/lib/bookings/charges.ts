@@ -4,7 +4,7 @@
  * Charges add up to what the client owes for the rental, excluding the
  * security deposit (the deposit is tracked in the payments ledger as
  * `deposit` / `deposit_refund`, §3):
- *   Self-Drive:  rental total (lines + discounts) + card terminal fees
+ *   Self-Drive:  rental payable (lines + discounts + mark-up − 5% withholding tax) + card terminal fees
  *   With Driver: amount payable (lines + discounts + terminal fees + mark-up − 2% withholding tax)
  */
 import type { QuoteResult } from "@/lib/quotes/engine";
@@ -30,6 +30,8 @@ export function chargesFromQuoteResult(result: QuoteResult): ChargeDraft[] {
     if (f.rental) rows.push({ code: "terminal_fee_rental", label: "Terminal fee, rental (card)", amountCentavos: f.rental });
     if (f.reservation) rows.push({ code: "terminal_fee_reservation", label: "Terminal fee, reservation (card)", amountCentavos: f.reservation });
     if (f.deposit) rows.push({ code: "terminal_fee_deposit", label: "Terminal fee, deposit (card)", amountCentavos: f.deposit });
+    if (result.markup) rows.push({ code: "markup", label: "Mark-up", amountCentavos: result.markup });
+    if (result.withholdingTax) rows.push({ code: "withholding_tax", label: "Less 5% withholding tax", amountCentavos: -result.withholdingTax });
   } else {
     if (result.terminalFees.rental) rows.push({ code: "terminal_fee_rental", label: "Terminal fee (card)", amountCentavos: result.terminalFees.rental });
     if (result.terminalFees.reservation) rows.push({ code: "terminal_fee_reservation", label: "Terminal fee, reservation (card)", amountCentavos: result.terminalFees.reservation });

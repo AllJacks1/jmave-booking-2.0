@@ -33,7 +33,7 @@ Title **"Self-Driven Rental Quotation"**. Mirrors the old `CLIENTS COPY` sheet:
 3. **Vehicle details:** car (body type or specific vehicle), category, time duration, days.
 4. **Client details:** name, Facebook name.
 5. **Authorized area of use:** from, to.
-6. **Detailed breakdown of charges:** every engine line with its remark (e.g. `(2,630 × 1) = 2,630`), then discounts, then **Rental total**.
+6. **Detailed breakdown of charges:** every engine line with its remark (e.g. `(2,630 × 1) = 2,630`), then discounts, then **Rental total**; when 5% is withheld, then "Less 5% withholding tax" and **Rental payable**. The mark-up and the standard rate behind a custom one are never printed.
 7. **Deposit:** refundable security deposit, with: "Refunded after vehicle inspection, provided there are no unpaid charges, damages, traffic violations, or other deductions under the Rental Agreement."
 8. **Amounts payable:** "After payment, please send your proof of payment to your Booking Consultant for verification." Reservation fee (today), Delivery fee (today), Balance on release (net of RF + DF), Total contract value. Terminal fees if card.
 9. **Booking information** (bullets):
@@ -60,7 +60,7 @@ Title **"Quotation — With Driver"**. Mirrors `CLIENTS COPY WDRIVER`:
 3. **Travel details:** quotation number, car, pricing basis (All-in / Renter's fuel), reserved package in consecutive hours, service area, number of days, trip type.
 4. **Trip details:** pick-up place, drop-off place, pick-up date, drop-off date, pick-up time, scheduled return time, itinerary.
 5. **Client details:** name. **Driver details:** name + contact, or "To be assigned upon confirmation".
-6. **Total (no charge lines — owner, 2026-12-02, as the old client copy):** Sub total, any discount, terminal fee (only when charged), **Grand total**; when 2% is withheld, then "Less 2% withholding tax" and **Amount payable** (highlighted instead of the grand total). The mark-up is never printed: it is folded into the sub total (owner, 2026-12-02). The share page and copy text match. The formal quotation's Annex A prints one rate per travel day (sub total ÷ billing days when it splits evenly, else one row for the trip) and **Total rent** with the amount in words (with withholding: Total rent, Less 2% withholding tax, **Amount payable** in words).
+6. **Total (no charge lines — owner, 2026-12-02, as the old client copy):** Sub total, any discount, terminal fee (only when charged), **Grand total**; when 2% is withheld, then "Less 2% withholding tax" and **Amount payable** (highlighted instead of the grand total). The mark-up is never printed: it is folded into the sub total (owner, 2026-12-02). The share page and copy text match. The formal quotation's Annex A prints one rate per travel day (sub total ÷ billing days when it splits evenly, else one row for the trip) and **Total rent** with the amount in words (with withholding: Total rent, Less 2% withholding tax, **Amount payable** in words). When a driver's meal is charged, one sentence under the total says so ("Total includes the driver's meal: ₱200.00 × 3 days = ₱600.00."); the share page, copy text and Annex A remarks carry the same sentence.
 7. **Supplemental charges** (not in total): Excess hour `<body type> ₱<rate> / hr` (renter's fuel or all-in rate), Night differential "10:01 PM – 5:59 AM, 10% / hour", Parking and toll fees "Actual cost", Incidental charges "Actual cost".
 8. **Booking information** (bullets):
    - This quotation is based on the itinerary and schedule provided by the client.

@@ -10,7 +10,7 @@ const SALES = { email: "sam.sales@example.test", password: "sales-password-456" 
 const OPS = { email: "otto.ops@example.test", password: "ops-password-321" };
 /** The car as the confirm dialog lists it. */
 const CAR = "Testcar Red AT TST 1001";
-const DAY = "2026-12-14"; // a Monday: the week view starts here
+const DAY = "2027-03-01"; // a Monday: the week view starts here
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 
@@ -62,7 +62,7 @@ async function issueQuote(page: Page, client: { name: string; phone: string }, e
   await pickType(page);
   await page.getByLabel("Release date").fill(DAY);
   await page.getByLabel("Release time").fill("09:00");
-  await page.getByLabel("Return date").fill("2026-12-15");
+  await page.getByLabel("Return date").fill("2027-03-02");
   await page.getByLabel("Return time").fill("09:00");
   await page.getByRole("button", { name: "New client" }).click();
   const dialog = page.getByRole("dialog");

@@ -55,4 +55,13 @@ describe("charges from a quotation", () => {
     expect(sum(rows)).toBe(r.amountPayable);
     expect(r.amountPayable).toBe(r.grandTotal - r.withholdingTax);
   });
+
+  it("Self-Drive: mark-up and 5% withholding tax keep charges = contract value − deposit", () => {
+    const form = quoteFormSchema.parse({ ...SD2_FORM, customRateOn: true, customRate: 120000, sdDiscount: 5000, sdMarkupOn: true, sdMarkupPct: 7.5, sdWithholdingTax: true, rentalMethod: "card" });
+    const r = priceQuote(form, { ...ctx, terminalFeeBps: 350 }).result;
+    if (r.service !== "self_drive") throw new Error("expected self-drive");
+    const rows = chargesFromQuoteResult(r);
+    expect(rows.find((c) => c.code === "withholding_tax")).toMatchObject({ label: "Less 5% withholding tax", amountCentavos: -r.withholdingTax });
+    expect(sum(rows)).toBe(r.payable.totalContractValue - r.payable.deposit);
+  });
 });
